@@ -1,0 +1,2 @@
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS memo text;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS summary text;

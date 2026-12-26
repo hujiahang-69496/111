@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: caseaxis
+      POSTGRES_USER: caseaxis
+      POSTGRES_PASSWORD: caseaxis
+    ports:
+      - "54329:5432"
+    volumes:
+      - caseaxis-postgres:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "63799:6379"
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: caseaxis
+      MINIO_ROOT_PASSWORD: caseaxis-secret
+    ports:
+      - "59000:9000"
+      - "59001:9001"
+    volumes:
+      - caseaxis-minio:/data
+volumes:
+  caseaxis-postgres:
+  caseaxis-minio:

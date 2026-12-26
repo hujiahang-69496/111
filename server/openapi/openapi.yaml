@@ -1,0 +1,537 @@
+openapi: 3.0.3
+info:
+  title: CaseAxis API
+  version: 1.0.0
+  description: 案轴律师工作台后端契约。当前实现包含 Phase 0 与 M1 基础接口。
+servers:
+  - url: http://127.0.0.1:4100
+security:
+  - bearerAuth: []
+paths:
+  /health/live:
+    get:
+      security: []
+      responses:
+        '200': { description: 服务存活 }
+  /health/ready:
+    get:
+      security: []
+      responses:
+        '200': { description: 服务就绪 }
+  /v1/auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/auth/refresh:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { description: 已轮换令牌 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/auth/logout:
+    post:
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '204': { description: 已撤销刷新令牌 }
+  /v1/auth/me:
+    get:
+      responses:
+        '200': { description: 当前用户 }
+  /v1/cases:
+    get:
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 案件分页 }
+    post:
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCaseRequest'
+      responses:
+        '201': { description: 案件已创建 }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/cases/{caseId}:
+    parameters:
+      - { $ref: '#/components/parameters/CaseId' }
+    get:
+      responses:
+        '200': { description: 案件详情 }
+    patch:
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: 案件已更新 }
+        '412': { $ref: '#/components/responses/VersionConflict' }
+  /v1/cases/{caseId}/lifecycle:
+    post:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: 生命周期已更新 }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/cases/{caseId}/snapshot:
+    get:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+      responses:
+        '200': { description: 案件快照 }
+  /v1/cases/{caseId}/parties:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 当事人列表 } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PartyRequest' }
+      responses: { '201': { description: 当事人已创建 } }
+  /v1/cases/{caseId}/issues:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 争议焦点列表 } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 300 }
+      responses: { '201': { description: 争议焦点已创建 } }
+  /v1/cases/{caseId}/position-confirmations:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '201': { description: 代理立场和目标已确认并创建新快照 } }
+  /v1/cases/{caseId}/representations:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [party_id, litigation_role, authorization_scope]
+              properties:
+                party_id: { type: string }
+                litigation_role: { type: string }
+                authorization_scope: { type: string }
+                effective_from: { type: string, format: date-time }
+                effective_to: { type: string, format: date-time }
+      responses: { '201': { description: 代理关系已创建 } }
+  /v1/cases/{caseId}/objectives:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 客户目标列表 } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [goal, goal_type]
+              properties:
+                goal: { type: string }
+                goal_type: { type: string }
+                constraint_type: { type: string }
+                issue_titles: { type: array, items: { type: string } }
+      responses: { '201': { description: 客户目标已创建 } }
+  /v1/cases/{caseId}/uploads:
+    post:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses: { '201': { description: 上传会话已创建 } }
+  /v1/uploads/{uploadId}/parts/{partNo}:
+    put:
+      parameters:
+        - { name: uploadId, in: path, required: true, schema: { type: string } }
+        - { name: partNo, in: path, required: true, schema: { type: integer } }
+      responses: { '200': { description: 分片已登记 } }
+  /v1/uploads/{uploadId}/complete:
+    post:
+      parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }]
+      responses: { '202': { description: 文件进入异步安全检查和解析 } }
+  /v1/cases/{caseId}/sources:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 材料列表 } }
+  /v1/cases/{caseId}/sources/{sourceId}/review:
+    post:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+        - { name: sourceId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SourceReviewRequest'
+      responses:
+        '200': { description: 材料审核完成 }
+        '412': { $ref: '#/components/responses/VersionConflict' }
+  /v1/cases/{caseId}/sources/{sourceId}/corrections:
+    post:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+        - { name: sourceId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectionRequest' }
+      responses:
+        '201': { description: 新材料版本已创建 }
+        '412': { $ref: '#/components/responses/VersionConflict' }
+  /v1/cases/{caseId}/facts:
+    get: { responses: { '200': { description: 事实列表 } } }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, source_ids]
+              properties:
+                title: { type: string }
+                when: { type: string, format: date }
+                note: { type: string }
+                source_ids: { type: array, minItems: 1, items: { type: string } }
+                contrary_source_ids: { type: array, items: { type: string } }
+      responses: { '201': { description: 待核事实已创建 } }
+  /v1/cases/{caseId}/audit-events:
+    get:
+      parameters:
+        - { $ref: '#/components/parameters/CaseId' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { name: action, in: query, schema: { type: string } }
+      responses: { '200': { description: 案件审计事件分页 } }
+  /v1/cases/{caseId}/audit-events/verify:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 审计哈希链校验结果 } }
+  /v1/cases/{caseId}/risks:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: 风险登记列表 } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, level, category, detail]
+              properties:
+                title: { type: string }
+                level: { type: string, enum: [HIGH, MEDIUM, LOW] }
+                category: { type: string }
+                detail: { type: string }
+                advice: { type: string }
+                source_ids: { type: array, items: { type: string } }
+      responses: { '201': { description: 风险已登记 } }
+  /v1/cases/{caseId}/tasks:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, type, owner_id, reason, deliverable_standard]
+              properties:
+                title: { type: string }
+                type: { type: string }
+                owner_id: { type: string }
+                reviewer_id: { type: string }
+                due_at: { type: string, format: date-time }
+                due_basis: { type: string }
+                reason: { type: string }
+                deliverable_standard: { type: string }
+                priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+                source_ids: { type: array, items: { type: string } }
+                issue_id: { type: string }
+      responses: { '201': { description: 任务已创建 } }
+  /v1/tasks:
+    get: { responses: { '200': { description: 任务分页 } } }
+  /v1/tasks/{taskId}/transitions:
+    post:
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses: { '200': { description: 任务状态已更新 } }
+  /v1/tasks/{taskId}/assignment:
+    patch:
+      parameters:
+        - { name: taskId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner_id]
+              properties:
+                owner_id: { type: string }
+                reviewer_id: { type: string }
+      responses:
+        '200': { description: 任务负责人已更新 }
+        '412': { $ref: '#/components/responses/VersionConflict' }
+  /v1/cases/{caseId}/mining-runs:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }, { $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose]
+              properties:
+                mode: { type: string, enum: [FULL_CASE, ISSUE, SOURCE_SET], default: FULL_CASE }
+                purpose: { type: string }
+                grant_id: { type: string }
+                issue_id: { type: string }
+                source_ids: { type: array, items: { type: string } }
+                budget_policy: { type: object, properties: { max_tokens: { type: integer }, max_seconds: { type: integer } } }
+      responses: { '202': { description: 挖掘任务已创建 } }
+  /v1/cases/{caseId}/mining-runs/latest:
+    get: { responses: { '200': { description: 当前案件最近挖掘任务状态 } } }
+  /v1/cases/{caseId}/agent-grants:
+    get: { responses: { '200': { description: Agent 授权列表 } } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, source_ids]
+              properties:
+                agent_id: { type: string, default: mock-agent }
+                purpose: { type: string }
+                source_ids: { type: array, minItems: 1, items: { type: string } }
+                allowed_tools: { type: array, items: { type: string, enum: [local-rule-engine, mock-agent] } }
+                expires_in_seconds: { type: integer, minimum: 1, maximum: 1800, default: 1800 }
+                sensitivity_max: { type: string, enum: [T1, T2, T3, T4], default: T2 }
+                budget_policy: { type: object, properties: { max_tokens: { type: integer }, max_seconds: { type: integer } } }
+                tool_policies: { type: object, additionalProperties: true }
+      responses: { '201': { description: Agent 授权已创建 } }
+  /v1/cases/{caseId}/agent-grants/{grantId}/revoke:
+    post:
+      responses: { '200': { description: Agent 授权已撤销 } }
+  /v1/jobs/{jobId}:
+    get:
+      parameters: [{ name: jobId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: 异步任务状态 } }
+  /v1/workbench:
+    get: { responses: { '200': { description: 工作台聚合数据 } } }
+  /v1/workbench/calendar:
+    get: { responses: { '200': { description: 工作台日程聚合 } } }
+  /v1/workbench/events:
+    get: { responses: { '200': { description: 活动事件分页 } } }
+  /v1/notifications/read:
+    get: { responses: { '200': { description: 当前用户已读通知标识 } } }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { notification_ids: { type: array, items: { type: string } } } }
+      responses: { '200': { description: 已更新通知状态 } }
+  /v1/tasks/{taskId}/history:
+    get:
+      parameters: [{ name: taskId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: 任务状态历史 } }
+  /v1/workbench/stream:
+    get:
+      parameters: [{ name: cursor, in: query, schema: { type: string, description: occurredAt|eventId 游标 } }]
+      responses:
+        '200':
+          description: SSE 实时事件流
+          content:
+            text/event-stream: {}
+  /v1/cases/{caseId}/sources/{sourceId}/download:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }, { name: sourceId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: 带有效期的内部下载 URL }, '409': { description: 材料尚未通过安全检查或对象存储未配置 } }
+  /v1/cases/{caseId}/sources/{sourceId}/external-share:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }, { name: sourceId, in: path, required: true, schema: { type: string } }, { $ref: '#/components/parameters/IfMatch' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_share_disabled, reason]
+              properties:
+                external_share_disabled: { type: boolean }
+                confirmation_token: { type: string }
+                reason: { type: string }
+      responses: { '200': { description: 材料外发权限已更新 }, '409': { description: 需要二次确认或材料不允许外发 } }
+  /v1/cases/{caseId}/ai-metrics:
+    get:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      responses: { '200': { description: Agent provider、Token、耗时和拒绝统计 } }
+  /v1/departments:
+    get: { responses: { '200': { description: 当前租户部门列表 } } }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string } } }
+      responses: { '201': { description: 部门已创建 } }
+  /v1/departments/{departmentId}/members:
+    post:
+      parameters: [{ name: departmentId, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [user_id], properties: { user_id: { type: string } } }
+      responses: { '200': { description: 部门成员已分配 } }
+  /v1/cases/{caseId}/client-submissions:
+    get: { responses: { '200': { description: 客户受限提交列表 } } }
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [title, description], properties: { title: { type: string }, description: { type: string } } }
+      responses: { '201': { description: 客户提交已接收 } }
+  /v1/cases/{caseId}/client-submissions/{submissionId}/review:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }, { name: submissionId, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: 客户提交状态已更新 } }
+  /v1/cases/{caseId}/evidence-packages/preview:
+    post:
+      parameters: [{ $ref: '#/components/parameters/CaseId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                purpose: { type: string, enum: [INTERNAL_REVIEW, CLIENT_SHARE, COURT_SUBMISSION], default: INTERNAL_REVIEW }
+                source_ids: { type: array, items: { type: string }, maxItems: 200 }
+                include_originals: { type: boolean, default: false }
+      responses:
+        '200': { description: 当前快照的证据包预览、清单和文件哈希 }
+        '409': { description: 材料未审核、快照不满足或受限材料不能进入证据包 }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CaseId: { name: caseId, in: path, required: true, schema: { type: string } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string, example: '"12"' } }
+    IdempotencyKey: { name: Idempotency-Key, in: header, schema: { type: string } }
+  responses:
+    Unauthorized:
+      description: 未登录或令牌失效
+    Conflict:
+      description: 业务冲突
+    VersionConflict:
+      description: 对象版本冲突
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+    LoginResponse:
+      type: object
+      required: [access_token, refresh_token, token_type]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, example: Bearer }
+        expires_in: { type: integer, example: 1800 }
+    CreateCaseRequest:
+      type: object
+      required: [title, cause, procedure_stage]
+      properties:
+        title: { type: string }
+        cause: { type: string }
+        procedure_stage: { type: string }
+        member_ids: { type: array, items: { type: string } }
+    PartyRequest:
+      type: object
+      required: [display_name, party_type]
+      properties:
+        display_name: { type: string }
+        party_type: { type: string, enum: [PERSON, ORGANIZATION] }
+    SourceReviewRequest:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [APPROVED, REJECTED, LOCAL, REVIEW_REQUIRED] }
+        reason: { type: string }
+    CorrectionRequest:
+      type: object
+      required: [text, locator, reason]
+      properties:
+        text: { type: string }
+        locator: { type: string }
+        reason: { type: string }

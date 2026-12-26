@@ -1,0 +1,79 @@
+{
+  "case": {
+    "authorization_scope": "一般授权",
+    "title": "张明远诉李文博民间借贷纠纷（端到端测试样案）",
+    "cause": "民间借贷纠纷",
+    "role": "原告",
+    "procedure_stage": "一审",
+    "goal": "核清 50 万元款项性质、流向及返还责任，保留协商空间。",
+    "issue_titles": [
+      "款项性质是借款还是投资款",
+      "是否已部分还款",
+      "剩余款项及利息责任"
+    ],
+    "goal_type": "结果目标",
+    "serial": "AX-E2E-2026-001"
+  },
+  "attachments": [
+    {
+      "sensitivity": "T2",
+      "file": "01_委托代理材料.txt",
+      "source_type": "TXT",
+      "category": "委托与主体"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "02_借款合同.pdf",
+      "source_type": "PDF_TEXT",
+      "category": "合同与协议"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "03_银行转账回单.pdf",
+      "source_type": "PDF_TEXT",
+      "category": "财务与流水"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "04_微信聊天记录.txt",
+      "source_type": "TXT",
+      "category": "聊天与函件"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "05_催款函.docx",
+      "source_type": "DOCX",
+      "category": "催收与往来"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "06_还款协议.txt",
+      "source_type": "TXT",
+      "category": "合同与协议"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "07_证人陈述.txt",
+      "source_type": "TXT",
+      "category": "证人证言"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "08_对方答辩意见.txt",
+      "source_type": "TXT",
+      "category": "诉讼文书"
+    },
+    {
+      "sensitivity": "T2",
+      "file": "09_庭审笔录.txt",
+      "source_type": "TXT",
+      "category": "庭审材料"
+    },
+    {
+      "sensitivity": "T4",
+      "file": "10_身份证明与敏感附件.txt",
+      "source_type": "TXT",
+      "category": "身份与敏感材料"
+    }
+  ]
+}

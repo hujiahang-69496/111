@@ -1,0 +1,16 @@
+[
+  {
+    "id": "conflicting-loan-purpose",
+    "purpose": "识别借款与投资款的相反表述",
+    "source_ids": ["e2", "e3"],
+    "expected_category": "CONFLICT",
+    "expected_review_status": "UNREVIEWED"
+  },
+  {
+    "id": "bank-transfer-evidence",
+    "purpose": "核对转账事实并保留可追溯来源",
+    "source_ids": ["e1"],
+    "expected_category": "CONFLICT",
+    "expected_review_status": "UNREVIEWED"
+  }
+]

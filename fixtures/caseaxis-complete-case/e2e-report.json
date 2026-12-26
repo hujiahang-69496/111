@@ -1,0 +1,248 @@
+{
+  "started_at": "2026-12-26T01:39:54.802Z",
+  "steps": [
+    "login",
+    "case_created",
+    "parties_and_position_confirmed",
+    "attachments_uploaded_and_processed",
+    "all_sources_approved",
+    "facts_created_and_reviewed",
+    "correction_cascade_and_reconfirmation",
+    "risk_created_and_acknowledged",
+    "task_lifecycle_completed",
+    "legal_review_and_strategy_approved",
+    "document_publish_and_revoke",
+    "lifecycle_close_and_reopen"
+  ],
+  "attachments": [
+    {
+      "sensitivity": "T2",
+      "file": "01_委托代理材料.txt",
+      "source_type": "TXT",
+      "category": "委托与主体",
+      "source_id": "source_ed89d6d2-4bb9-47f1-ac2f-af7e728fef7e",
+      "upload_id": "upload_7e16c18a-4617-4c04-843c-2c22080088ec",
+      "job_id": "job_8ac57c15-1260-4303-b60a-e8a078067074",
+      "hash": "fe6694d2e59c224fa671058fea377eec9638e79f594f5535dbcf0dfa82c68f8b",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "02_借款合同.pdf",
+      "source_type": "PDF_TEXT",
+      "category": "合同与协议",
+      "source_id": "source_194a31c6-ab86-4267-97c9-4e5b972ce0b8",
+      "upload_id": "upload_a49d7e19-2ad4-44b4-b478-e9d7395c1122",
+      "job_id": "job_c83827db-2e52-467f-a37e-86d42c3379ba",
+      "hash": "1d39abe1cbbbd265a1b99924cef00603df816c24ac6ef855ecc0b06e376f9786",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "03_银行转账回单.pdf",
+      "source_type": "PDF_TEXT",
+      "category": "财务与流水",
+      "source_id": "source_98cd4173-8c36-4ac2-8d59-d08d9fa37e1c",
+      "upload_id": "upload_606572be-79dd-4803-b688-bdff8f100140",
+      "job_id": "job_7d3999fe-003b-4153-8c28-25e2dced6987",
+      "hash": "3508ba22b52d3386dd8392a643e75f8226a9f3ab9e96bf145d9458d006b5c7ce",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "04_微信聊天记录.txt",
+      "source_type": "TXT",
+      "category": "聊天与函件",
+      "source_id": "source_a23d2eb2-c7bf-4583-897c-5bf3ae19891e",
+      "upload_id": "upload_79547f06-d975-468b-8a8f-e093ab2bbcb6",
+      "job_id": "job_635e2337-07cb-41ac-a70f-518b9151c341",
+      "hash": "f65fbdac2b377b7b0f4e37a29f7c9a3b0a5a8fb75fe1cdb65da30fe8941f6179",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "05_催款函.docx",
+      "source_type": "DOCX",
+      "category": "催收与往来",
+      "source_id": "source_528837cf-c9a6-435a-a06f-4f333a44fe42",
+      "upload_id": "upload_ddd29349-afb7-4e19-9a85-f2d982cdd55a",
+      "job_id": "job_ca5e1b12-2d33-4067-ae42-a8b3483d6cc8",
+      "hash": "adb942814c515691241dcd8e825a1609f4e7863d11f8f4c89c776df566969469",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "06_还款协议.txt",
+      "source_type": "TXT",
+      "category": "合同与协议",
+      "source_id": "source_bc12f474-7855-496e-8685-bfec01862e89",
+      "upload_id": "upload_d6f7d66e-4b8e-436c-9f37-c040888fd353",
+      "job_id": "job_a99f8d19-5757-413f-80a0-bc8df603a83e",
+      "hash": "430cb7f19e73f704f3bd8accbbcb7a5805e1be86d2cad236c80b9e1c82932a98",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "07_证人陈述.txt",
+      "source_type": "TXT",
+      "category": "证人证言",
+      "source_id": "source_b2e07e95-1063-4ef7-ba75-535db7fa5b92",
+      "upload_id": "upload_acec592e-a1b2-4763-96e8-ee2056fbe214",
+      "job_id": "job_3adf9fb7-cd93-4265-8705-4de885b14218",
+      "hash": "9e79e9239f96b7fc4689425f2edded6a04522e98dd77dccfe4e88f705846b8d2",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "08_对方答辩意见.txt",
+      "source_type": "TXT",
+      "category": "诉讼文书",
+      "source_id": "source_af9f44e2-7be8-43c5-bb9f-3d31955e8022",
+      "upload_id": "upload_dface2b3-0f10-4a58-86f1-cb454154ebd3",
+      "job_id": "job_3a2c08fd-7953-4bd8-921b-37e786d469a9",
+      "hash": "9d2833a9b0ca67a6e845d2de9b45033b6ea9f3e2c9343b910a2c617f23c03083",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T2",
+      "file": "09_庭审笔录.txt",
+      "source_type": "TXT",
+      "category": "庭审材料",
+      "source_id": "source_0a45f681-854d-4dfc-b82d-73ba8324afbd",
+      "upload_id": "upload_4226749f-46e6-4ae1-b4d9-93dedd8f8f4b",
+      "job_id": "job_8940b39d-d738-4a35-ab91-e2b1332cc39d",
+      "hash": "28e8558740ecc7452c3f21f0e3781eaf81ceca77b7c8d750af4a1376123b0363",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    },
+    {
+      "sensitivity": "T4",
+      "file": "10_身份证明与敏感附件.txt",
+      "source_type": "TXT",
+      "category": "身份与敏感材料",
+      "source_id": "source_2aaa8da3-5c96-4f86-9e1c-18002d30f2f9",
+      "upload_id": "upload_6628a5da-c552-4996-a8fd-cc5f38a516bb",
+      "job_id": "job_1e96d4e3-63b2-4176-a76e-588617505569",
+      "hash": "8576072535ea0b8b219572bd273993304197d29e348949e8d09234e664775701",
+      "status": "SUCCEEDED",
+      "parse_status": "SUCCEEDED",
+      "security_status": "PASSED",
+      "review_status": "APPROVED",
+      "source_version": 2
+    }
+  ],
+  "checks": [
+    {
+      "name": "snapshot",
+      "ok": true
+    },
+    {
+      "name": "timeline",
+      "ok": true
+    },
+    {
+      "name": "conflicts",
+      "ok": true
+    },
+    {
+      "name": "workbench",
+      "ok": true
+    },
+    {
+      "name": "sensitivity_denial",
+      "ok": true
+    },
+    {
+      "name": "document_revoke",
+      "ok": true
+    },
+    {
+      "name": "reopen",
+      "ok": true
+    },
+    {
+      "name": "client_share",
+      "ok": true
+    },
+    {
+      "name": "client_workbench_redaction",
+      "ok": true
+    }
+  ],
+  "case_id": "case_d1400259-7bc2-4f36-bc2e-3c23f310f320",
+  "serial": "AX-2026-130",
+  "issue_ids": [
+    "issue_7407d795-8cfd-497e-ac77-37a95cb1a55e",
+    "issue_084d880c-088c-41d6-9c53-67e1c00f8e91",
+    "issue_bc59b86e-a839-46b8-8f12-71bd0b371ee5"
+  ],
+  "correction": {
+    "superseded_source_id": "source_a23d2eb2-c7bf-4583-897c-5bf3ae19891e",
+    "replacement_source_id": "source_2de05644-f041-4393-849d-6bd51c42073a",
+    "affected_fact_ids": [
+      "fact_3594e4af-e5a0-44c3-8e7a-5f82f09eae8a"
+    ]
+  },
+  "mining": {
+    "job": {
+      "job_id": "job_0a94539c-a7c4-495e-829b-9784a080b41b",
+      "kind": "MINING_RUN",
+      "status": "SUCCEEDED",
+      "attempts": 1,
+      "created_at": "2026-12-26T01:39:56.050Z",
+      "updated_at": "2026-12-26T01:39:56.071Z"
+    },
+    "finding_count": 1,
+    "grant_id": "grant_b6de8907-8547-4dc5-8819-5049a2b39fb8"
+  },
+  "sensitivity_denial": {
+    "status": "CANCELLED",
+    "last_error": "agent grant denied: SENSITIVITY_NOT_ALLOWED"
+  },
+  "document": {
+    "document_id": "doc_efc5b5b6-ad2e-4755-86e2-10d3f4467c69",
+    "published": "PUBLISHED",
+    "revoked": "REVOKED"
+  },
+  "lifecycle": {
+    "closed": "CLOSED",
+    "reopened": "ACTIVE"
+  },
+  "finished_at": "2026-12-26T01:39:56.317Z",
+  "ok": true
+}

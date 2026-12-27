@@ -40,7 +40,8 @@ docker compose -f server/docker-compose.yml up -d
 ## P0 持久化与队列配置
 
 - `CASEAXIS_STORE`：默认 `postgres`，设为 `memory` 可切回内存仓储（测试默认路径）。
-- `CASEAXIS_DATABASE_URL`：默认 `postgres://caseaxis:caseaxis@127.0.0.1:54329/caseaxis`，与 `docker-compose.yml` 映射一致。
+- `CASEAXIS_DATABASE_URL`：开发环境默认 `postgres://caseaxis:caseaxis@127.0.0.1:54329/caseaxis`，生产环境必须显式设置为运行时数据库连接。
+- `CASEAXIS_MIGRATION_DATABASE_URL`：生产环境必须显式设置为具备迁移权限的独立数据库连接，运行时账号仍需使用不具备 `SUPERUSER` 或 `BYPASSRLS` 的角色。
 - `CASEAXIS_QUEUE`：`local`（默认，API 进程内执行任务）或 `redis`（独立 worker 进程执行）。
 - `CASEAXIS_REDIS_URL`：默认 `redis://127.0.0.1:63799`，供 BullMQ 队列与 outbox 投递使用。
 - `CASEAXIS_CORS_ORIGIN`：逗号分隔的允许来源，默认 `http://127.0.0.1:3000,http://localhost:3000`。

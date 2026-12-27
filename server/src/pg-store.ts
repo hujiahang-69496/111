@@ -40,7 +40,7 @@ export class PgStore extends MemoryStore {
   readonly pool: Pool
   private readonly options: PgStoreOptions
   private mutex: Promise<void> = Promise.resolve()
-  private active?: { client: PoolClient; snapshot: StateSnapshot; release: () => void }
+  private active?: { client: PoolClient; snapshot: StateSnapshot; release: () => void; tenantId: string }
   private closed = false
 
   private constructor(options: PgStoreOptions) {
@@ -61,6 +61,12 @@ export class PgStore extends MemoryStore {
   }
 
   static async open(options: PgStoreOptions = {}): Promise<PgStore> {
+    if (process.env.NODE_ENV === 'production' && !options.connectionString && !process.env.CASEAXIS_DATABASE_URL) {
+      throw new Error('CASEAXIS_DATABASE_URL must be set in production for the runtime database connection')
+    }
+    if (process.env.NODE_ENV === 'production' && !options.migrationConnectionString && !process.env.CASEAXIS_MIGRATION_DATABASE_URL) {
+      throw new Error('CASEAXIS_MIGRATION_DATABASE_URL must be set in production so schema migrations do not run with the restricted runtime role')
+    }
     const store = new PgStore(options)
     await store.migrate()
     await store.load()
@@ -80,9 +86,25 @@ export class PgStore extends MemoryStore {
     const client = await migrationPool.connect()
     try {
       await client.query("SELECT set_config('app.current_tenant_id', '__system__', false)")
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS caseaxis_schema_migrations (
+          version text PRIMARY KEY,
+          applied_at timestamptz NOT NULL DEFAULT now()
+        )
+      `)
+      const applied = new Set((await client.query<{ version: string }>('SELECT version FROM caseaxis_schema_migrations')).rows.map(row => row.version))
       for (const file of files) {
+        if (applied.has(file)) continue
         const sql = await readFile(resolve(dir, file), 'utf8')
-        await client.query(sql)
+        await client.query('BEGIN')
+        try {
+          await client.query(sql)
+          await client.query('INSERT INTO caseaxis_schema_migrations (version) VALUES ($1)', [file])
+          await client.query('COMMIT')
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => {})
+          throw new Error(`数据库迁移 ${file} 失败: ${error instanceof Error ? error.message : String(error)}`)
+        }
       }
     } finally {
       client.release()
@@ -318,7 +340,7 @@ export class PgStore extends MemoryStore {
       const client = await this.pool.connect()
       await client.query('BEGIN')
       await client.query("SELECT set_config('app.current_tenant_id', '__system__', true)")
-      this.active = { client, snapshot: this.snapshot(), release }
+      this.active = { client, snapshot: this.snapshot(), release, tenantId: '__system__' }
     } catch (error) {
       release()
       throw error
@@ -369,6 +391,15 @@ export class PgStore extends MemoryStore {
   }
 
   private async flushAll(client: PoolClient) {
+    const tenantId = this.active?.tenantId ?? '__system__'
+    const isSystem = tenantId === '__system__'
+    const scoped = <T extends { tenantId: string }>(values: Iterable<T>) => {
+      const items = [...values]
+      return isSystem ? items : items.filter(value => value.tenantId === tenantId)
+    }
+    const scopedCaseIds = new Set(scoped(this.cases.values()).map(record => record.id))
+    const scopedFactIds = new Set(scoped(this.facts.values()).map(fact => fact.id))
+    const scopedUploadIds = new Set(scoped(this.uploads.values()).map(upload => upload.id))
     const upsert = async (table: string, pk: string | string[], rows: Row[], appendOnly = false) => {
       if (!rows.length) return
       const keys = Object.keys(rows[0])
@@ -388,11 +419,11 @@ export class PgStore extends MemoryStore {
       if (rows.length) await upsert(table, pk, rows)
     }
 
-    await upsert('users', 'id', [...this.users.values()].map(u => ({ id: u.id, tenant_id: u.tenantId, name: u.name, email: u.email, password_hash: u.passwordHash, role: u.role, team: u.team, department_id: u.departmentId ?? null, client_case_ids: json(u.clientCaseIds ?? []), active: u.active })))
-    await upsert('departments', 'id', [...this.departments.values()].map(d => ({ id: d.id, tenant_id: d.tenantId, name: d.name, active: d.active, created_at: d.createdAt })))
-    await upsert('client_submissions', 'id', [...this.clientSubmissions.values()].map(s => ({ id: s.id, tenant_id: s.tenantId, case_id: s.caseId, submitted_by: s.submittedBy, title: s.title, description: s.description, status: s.status, created_at: s.createdAt, updated_at: s.updatedAt })))
-    await upsert('parties', 'id', [...this.parties.values()].map(p => ({ id: p.id, tenant_id: p.tenantId, display_name: p.displayName, party_type: p.partyType, created_at: p.createdAt })))
-    await upsert('cases', 'id', [...this.cases.values()].map(c => ({
+    await upsert('users', 'id', scoped(this.users.values()).map(u => ({ id: u.id, tenant_id: u.tenantId, name: u.name, email: u.email, password_hash: u.passwordHash, role: u.role, team: u.team, department_id: u.departmentId ?? null, client_case_ids: json(u.clientCaseIds ?? []), active: u.active })))
+    await upsert('departments', 'id', scoped(this.departments.values()).map(d => ({ id: d.id, tenant_id: d.tenantId, name: d.name, active: d.active, created_at: d.createdAt })))
+    await upsert('client_submissions', 'id', scoped(this.clientSubmissions.values()).map(s => ({ id: s.id, tenant_id: s.tenantId, case_id: s.caseId, submitted_by: s.submittedBy, title: s.title, description: s.description, status: s.status, created_at: s.createdAt, updated_at: s.updatedAt })))
+    await upsert('parties', 'id', scoped(this.parties.values()).map(p => ({ id: p.id, tenant_id: p.tenantId, display_name: p.displayName, party_type: p.partyType, created_at: p.createdAt })))
+    await upsert('cases', 'id', scoped(this.cases.values()).map(c => ({
       id: c.id, tenant_id: c.tenantId, serial: c.serial, title: c.title, cause: c.cause, procedure_stage: c.procedureStage,
       lifecycle_state: c.state, owner_id: c.ownerId, version: c.version, snapshot_id: c.snapshotId,
       snapshot_version: c.snapshotVersion, closed_at: iso(c.closedAt), outcomes: c.outcomes ?? null, memo: c.memo ?? null, summary: c.summary ?? null,
@@ -400,18 +431,18 @@ export class PgStore extends MemoryStore {
       client_party_id: c.clientPartyId ?? null, opponent_party_id: c.opponentPartyId ?? null, role: c.role ?? null,
       goal: c.goal ?? null, goal_type: c.goalType ?? null, authorization_scope: c.authorizationScope ?? null,
     })))
-    await replaceChildren('case_members', 'case_id', [...this.cases.keys()], [...this.cases.values()].flatMap(c => c.memberIds.map(user_id => ({ tenant_id: c.tenantId, case_id: c.id, user_id }))), ['case_id', 'user_id'])
+    await replaceChildren('case_members', 'case_id', [...scopedCaseIds], scoped(this.cases.values()).flatMap(c => c.memberIds.map(user_id => ({ tenant_id: c.tenantId, case_id: c.id, user_id }))), ['case_id', 'user_id'])
     const partyLinks: Row[] = []
-    for (const c of this.cases.values()) {
+    for (const c of scoped(this.cases.values())) {
       if (c.clientPartyId) partyLinks.push({ tenant_id: c.tenantId, case_id: c.id, party_id: c.clientPartyId, relation: 'CLIENT' })
       if (c.opponentPartyId) partyLinks.push({ tenant_id: c.tenantId, case_id: c.id, party_id: c.opponentPartyId, relation: 'OPPONENT' })
     }
-    await replaceChildren('case_parties', 'case_id', [...this.cases.keys()], partyLinks, ['case_id', 'party_id', 'relation'])
-    await upsert('issues', 'id', [...this.issues.values()].map(i => ({ id: i.id, tenant_id: i.tenantId, case_id: i.caseId, title: i.title, position: i.position, version: 1 })))
-    await upsert('objectives', 'id', [...this.objectives.values()].map(o => ({ id: o.id, tenant_id: o.tenantId, case_id: o.caseId, goal: o.goal, goal_type: o.goalType, constraint_type: o.constraintType ?? null, issue_ids: json(o.issueIds), version: o.version })))
-    await upsert('representations', 'id', [...this.representations.values()].map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, party_id: r.partyId, litigation_role: r.litigationRole, authorization_scope: r.authorizationScope, effective_from: r.effectiveFrom, effective_to: iso(r.effectiveTo), confirmed_by: r.confirmedBy ?? null, confirmed_at: iso(r.confirmedAt), version: r.version })))
+    await replaceChildren('case_parties', 'case_id', [...scopedCaseIds], partyLinks, ['case_id', 'party_id', 'relation'])
+    await upsert('issues', 'id', scoped(this.issues.values()).map(i => ({ id: i.id, tenant_id: i.tenantId, case_id: i.caseId, title: i.title, position: i.position, version: 1 })))
+    await upsert('objectives', 'id', scoped(this.objectives.values()).map(o => ({ id: o.id, tenant_id: o.tenantId, case_id: o.caseId, goal: o.goal, goal_type: o.goalType, constraint_type: o.constraintType ?? null, issue_ids: json(o.issueIds), version: o.version })))
+    await upsert('representations', 'id', scoped(this.representations.values()).map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, party_id: r.partyId, litigation_role: r.litigationRole, authorization_scope: r.authorizationScope, effective_from: r.effectiveFrom, effective_to: iso(r.effectiveTo), confirmed_by: r.confirmedBy ?? null, confirmed_at: iso(r.confirmedAt), version: r.version })))
 
-    await upsert('sources', 'id', [...this.sources.values()].map(s => ({
+    await upsert('sources', 'id', scoped(this.sources.values()).map(s => ({
       id: s.id, tenant_id: s.tenantId, case_id: s.caseId, original_filename: s.originalFilename, sha256: s.sha256 ?? null,
       bytes: s.bytes, source_type: s.sourceType, submitter_id: s.submitterId, category: s.category ?? null,
       formed_at: iso(s.formedAt), carrier: s.carrier ?? null, locator_summary: s.locatorSummary ?? null, quote: s.quote ?? null,
@@ -421,33 +452,33 @@ export class PgStore extends MemoryStore {
       object_key: s.objectKey ?? null, encryption_key_id: s.encryptionKeyId ?? null, sensitivity: s.sensitivity ?? 'T2', external_share_disabled: s.externalShareDisabled !== false,
       created_at: s.createdAt, updated_at: s.updatedAt,
     })))
-    await upsert('upload_sessions', 'id', [...this.uploads.values()].map(u => ({ id: u.id, tenant_id: u.tenantId, case_id: u.caseId, source_id: u.sourceId, filename: u.filename, expected_bytes: u.expectedBytes, part_size: u.partSize, status: u.status, expires_at: u.expiresAt, created_at: u.createdAt, storage_upload_id: u.storageUploadId ?? null })))
-    await replaceChildren('upload_parts', 'upload_id', [...this.uploads.keys()], [...this.uploads.values()].flatMap(u => [...u.parts.entries()].map(([part_no, p]) => ({ upload_id: u.id, part_no, bytes: p.bytes, sha256: p.sha256, etag: p.etag ?? null }))), ['upload_id', 'part_no'])
+    await upsert('upload_sessions', 'id', scoped(this.uploads.values()).map(u => ({ id: u.id, tenant_id: u.tenantId, case_id: u.caseId, source_id: u.sourceId, filename: u.filename, expected_bytes: u.expectedBytes, part_size: u.partSize, status: u.status, expires_at: u.expiresAt, created_at: u.createdAt, storage_upload_id: u.storageUploadId ?? null })))
+    await replaceChildren('upload_parts', 'upload_id', [...scopedUploadIds], scoped(this.uploads.values()).flatMap(u => [...u.parts.entries()].map(([part_no, p]) => ({ upload_id: u.id, part_no, bytes: p.bytes, sha256: p.sha256, etag: p.etag ?? null }))), ['upload_id', 'part_no'])
 
-    await upsert('facts', 'id', [...this.facts.values()].map(f => ({ id: f.id, tenant_id: f.tenantId, case_id: f.caseId, title: f.title, event_time: f.when ?? null, note: f.note ?? null, review_status: f.review, support_status: f.support, version: f.version, source_ids: json(f.sourceIds), contrary_source_ids: json(f.contrarySourceIds) })))
-    await replaceChildren('fact_sources', 'fact_id', [...this.facts.keys()], [...this.facts.values()].flatMap(f => [...f.sourceIds.map(source_id => ({ fact_id: f.id, source_id, relation: 'SUPPORT' })), ...f.contrarySourceIds.map(source_id => ({ fact_id: f.id, source_id, relation: 'CONTRARY' }))]), ['fact_id', 'source_id', 'relation'])
-    await upsert('risks', 'id', [...this.risks.values()].map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, title: r.title, level: r.level, category: r.category, source_ids: json(r.sourceIds), detail: r.detail, advice: r.advice ?? null, acknowledged: r.acknowledged, version: r.version })))
-    await upsert('tasks', 'id', [...this.tasks.values()].map(t => ({ id: t.id, tenant_id: t.tenantId, case_id: t.caseId, title: t.title, type: t.type, owner_id: t.ownerId, reviewer_id: t.reviewerId ?? null, due_at: iso(t.dueAt), due_basis: t.dueBasis ?? null, reason: t.reason, deliverable_standard: t.deliverableStandard, priority: t.priority, status: t.status, source_ids: json(t.sourceIds), issue_id: t.issueId ?? null, result: t.result ?? null, version: t.version, history: json(t.history) })))
-    await upsert('jobs', 'id', [...this.jobs.values()].map(j => ({ id: j.id, tenant_id: j.tenantId, case_id: j.caseId ?? null, kind: j.kind, status: j.status, attempts: j.attempts, max_attempts: j.maxAttempts, lease_until: iso(j.leaseUntil), last_error: j.lastError ?? null, payload: json(j.payload), created_at: j.createdAt, updated_at: j.updatedAt })))
-    await upsert('findings', 'id', [...this.findings.values()].map(f => ({ id: f.id, tenant_id: f.tenantId, case_id: f.caseId, run_id: f.runId, category: f.category, title: f.title, reasoning_summary: f.reasoningSummary, source_ids: json(f.sourceIds), fact_ids: json(f.factIds), review_status: f.reviewStatus, snapshot_id: f.snapshotId, created_at: f.createdAt })))
-    await upsert('agent_grants', 'id', [...this.grants.values()].map(g => ({
+    await upsert('facts', 'id', scoped(this.facts.values()).map(f => ({ id: f.id, tenant_id: f.tenantId, case_id: f.caseId, title: f.title, event_time: f.when ?? null, note: f.note ?? null, review_status: f.review, support_status: f.support, version: f.version, source_ids: json(f.sourceIds), contrary_source_ids: json(f.contrarySourceIds) })))
+    await replaceChildren('fact_sources', 'fact_id', [...scopedFactIds], scoped(this.facts.values()).flatMap(f => [...f.sourceIds.map(source_id => ({ fact_id: f.id, source_id, relation: 'SUPPORT' })), ...f.contrarySourceIds.map(source_id => ({ fact_id: f.id, source_id, relation: 'CONTRARY' }))]), ['fact_id', 'source_id', 'relation'])
+    await upsert('risks', 'id', scoped(this.risks.values()).map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, title: r.title, level: r.level, category: r.category, source_ids: json(r.sourceIds), detail: r.detail, advice: r.advice ?? null, acknowledged: r.acknowledged, version: r.version })))
+    await upsert('tasks', 'id', scoped(this.tasks.values()).map(t => ({ id: t.id, tenant_id: t.tenantId, case_id: t.caseId, title: t.title, type: t.type, owner_id: t.ownerId, reviewer_id: t.reviewerId ?? null, due_at: iso(t.dueAt), due_basis: t.dueBasis ?? null, reason: t.reason, deliverable_standard: t.deliverableStandard, priority: t.priority, status: t.status, source_ids: json(t.sourceIds), issue_id: t.issueId ?? null, result: t.result ?? null, version: t.version, history: json(t.history) })))
+    await upsert('jobs', 'id', scoped(this.jobs.values()).map(j => ({ id: j.id, tenant_id: j.tenantId, case_id: j.caseId ?? null, kind: j.kind, status: j.status, attempts: j.attempts, max_attempts: j.maxAttempts, lease_until: iso(j.leaseUntil), last_error: j.lastError ?? null, payload: json(j.payload), created_at: j.createdAt, updated_at: j.updatedAt })))
+    await upsert('findings', 'id', scoped(this.findings.values()).map(f => ({ id: f.id, tenant_id: f.tenantId, case_id: f.caseId, run_id: f.runId, category: f.category, title: f.title, reasoning_summary: f.reasoningSummary, source_ids: json(f.sourceIds), fact_ids: json(f.factIds), review_status: f.reviewStatus, snapshot_id: f.snapshotId, created_at: f.createdAt })))
+    await upsert('agent_grants', 'id', scoped(this.grants.values()).map(g => ({
       id: g.id, tenant_id: g.tenantId, case_id: g.caseId, agent_id: g.agentId, status: g.status, granted_by: g.grantedBy, purpose: g.purpose,
       allowed_source_ids: json(g.allowedSourceIds), allowed_tools: json(g.allowedTools), tool_policies: json(g.toolPolicies), sensitivity_max: g.sensitivityMax,
       max_tokens: g.maxTokens ?? null, used_tokens: g.usedTokens, max_seconds: g.maxSeconds ?? null, run_id: g.runId ?? null, expires_at: g.expiresAt,
       revoked_at: iso(g.revokedAt), last_checked_at: iso(g.lastCheckedAt), created_at: g.createdAt,
     })))
-    await upsert('legal_reviews', 'id', [...this.legalReviews.values()].map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, reviewer_id: r.reviewerId, snapshot_id: r.snapshotId, status: r.status, rule_package_id: r.rulePackageId, source_policy: r.sourcePolicy, reasoning: r.reasoning, note: r.note ?? null, version: r.version, created_at: r.createdAt, updated_at: r.updatedAt })))
-    await upsert('strategy_approvals', 'id', [...this.strategyApprovals.values()].map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, plan_key: r.planKey, snapshot_id: r.snapshotId, status: r.status, requested_by: r.requestedBy, approved_by: r.approvedBy ?? null, note: r.note ?? null, version: r.version, created_at: r.createdAt, updated_at: r.updatedAt })))
-    await upsert('documents', 'id', [...this.documents.values()].map(d => ({ id: d.id, tenant_id: d.tenantId, case_id: d.caseId, kind: d.kind, title: d.title, status: d.status, snapshot_id: d.snapshotId, content: d.content, content_hash: d.contentHash, created_by: d.createdBy, published_at: iso(d.publishedAt), version: d.version, created_at: d.createdAt, updated_at: d.updatedAt })))
-    await upsert('confirmation_tokens', 'token', [...this.confirmations.values()].map(c => ({ token: c.token, tenant_id: c.tenantId, case_id: c.caseId, user_id: c.userId, action: c.action, resource_id: c.resourceId, expires_at: c.expiresAt, used_at: iso(c.usedAt), created_at: c.createdAt })))
+    await upsert('legal_reviews', 'id', scoped(this.legalReviews.values()).map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, reviewer_id: r.reviewerId, snapshot_id: r.snapshotId, status: r.status, rule_package_id: r.rulePackageId, source_policy: r.sourcePolicy, reasoning: r.reasoning, note: r.note ?? null, version: r.version, created_at: r.createdAt, updated_at: r.updatedAt })))
+    await upsert('strategy_approvals', 'id', scoped(this.strategyApprovals.values()).map(r => ({ id: r.id, tenant_id: r.tenantId, case_id: r.caseId, plan_key: r.planKey, snapshot_id: r.snapshotId, status: r.status, requested_by: r.requestedBy, approved_by: r.approvedBy ?? null, note: r.note ?? null, version: r.version, created_at: r.createdAt, updated_at: r.updatedAt })))
+    await upsert('documents', 'id', scoped(this.documents.values()).map(d => ({ id: d.id, tenant_id: d.tenantId, case_id: d.caseId, kind: d.kind, title: d.title, status: d.status, snapshot_id: d.snapshotId, content: d.content, content_hash: d.contentHash, created_by: d.createdBy, published_at: iso(d.publishedAt), version: d.version, created_at: d.createdAt, updated_at: d.updatedAt })))
+    await upsert('confirmation_tokens', 'token', scoped(this.confirmations.values()).map(c => ({ token: c.token, tenant_id: c.tenantId, case_id: c.caseId, user_id: c.userId, action: c.action, resource_id: c.resourceId, expires_at: c.expiresAt, used_at: iso(c.usedAt), created_at: c.createdAt })))
 
-    await upsert('audit_events', 'id', [...this.audits].map(a => ({ id: a.id, tenant_id: a.tenantId, actor_id: a.actorId, case_id: a.caseId ?? null, resource_type: a.resourceType, resource_id: a.resourceId ?? null, resource_version: a.resourceVersion ?? null, action: a.action, reason: a.reason ?? null, request_id: a.requestId, trace_id: a.traceId, occurred_at: a.occurredAt, before_hash: a.beforeHash ?? null, after_hash: a.afterHash ?? null, previous_hash: a.previousHash ?? null, chain_hash: a.chainHash ?? null })), true)
-    await upsert('outbox_events', 'id', [...this.outbox].map(o => ({ id: o.id, tenant_id: o.tenantId, topic: o.topic, aggregate_type: o.aggregateType, aggregate_id: o.aggregateId, payload: json(o.payload), created_at: o.createdAt, published_at: iso(o.publishedAt) })), true)
-    await upsert('idempotency_records', 'key', [...this.idempotency.values()].map(r => ({ key: r.key, tenant_id: r.tenantId, user_id: r.userId, route: r.route, request_hash: r.requestHash, status_code: r.statusCode, response: json(r.response), expires_at: new Date(r.expiresAt).toISOString() })))
-    await upsert('refresh_sessions', 'token_hash', [...this.refreshSessions.values()].map(s => ({ token_hash: s.tokenHash, tenant_id: s.tenantId, user_id: s.userId, expires_at: new Date(s.expiresAt).toISOString(), used_at: s.used ? new Date().toISOString() : null, created_at: s.createdAt })), true)
+    await upsert('audit_events', 'id', (isSystem ? this.audits : this.audits.filter(a => a.tenantId === tenantId)).map(a => ({ id: a.id, tenant_id: a.tenantId, actor_id: a.actorId, case_id: a.caseId ?? null, resource_type: a.resourceType, resource_id: a.resourceId ?? null, resource_version: a.resourceVersion ?? null, action: a.action, reason: a.reason ?? null, request_id: a.requestId, trace_id: a.traceId, occurred_at: a.occurredAt, before_hash: a.beforeHash ?? null, after_hash: a.afterHash ?? null, previous_hash: a.previousHash ?? null, chain_hash: a.chainHash ?? null })), true)
+    await upsert('outbox_events', 'id', (isSystem ? this.outbox : this.outbox.filter(o => o.tenantId === tenantId)).map(o => ({ id: o.id, tenant_id: o.tenantId, topic: o.topic, aggregate_type: o.aggregateType, aggregate_id: o.aggregateId, payload: json(o.payload), created_at: o.createdAt, published_at: iso(o.publishedAt) })), true)
+    await upsert('idempotency_records', 'key', scoped(this.idempotency.values()).map(r => ({ key: r.key, tenant_id: r.tenantId, user_id: r.userId, route: r.route, request_hash: r.requestHash, status_code: r.statusCode, response: json(r.response), expires_at: new Date(r.expiresAt).toISOString() })))
+    await upsert('refresh_sessions', 'token_hash', scoped(this.refreshSessions.values()).map(s => ({ token_hash: s.tokenHash, tenant_id: s.tenantId, user_id: s.userId, expires_at: new Date(s.expiresAt).toISOString(), used_at: s.used ? new Date().toISOString() : null, created_at: s.createdAt })), true)
     await upsert('login_attempts', 'attempt_key', [...this.loginAttempts.entries()].map(([attempt_key, a]) => ({ attempt_key, count: a.count, window_started_at: a.windowStartedAt })))
     if (this.notificationsRead.size) {
-      const rows = [...this.notificationsRead].map(value => {
+      const rows = [...this.notificationsRead].filter(value => isSystem || value.startsWith(`${tenantId}:`)).map(value => {
         const [tenant_id, user_id, ...rest] = value.split(':')
         return { tenant_id, user_id, notification_id: rest.join(':') }
       }).filter(row => row.tenant_id && row.user_id && row.notification_id)
@@ -467,7 +498,10 @@ export class PgStore extends MemoryStore {
   }
 
   async setTenantContext(tenantId: string) {
-    if (this.active) await this.active.client.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId])
+    if (this.active) {
+      this.active.tenantId = tenantId
+      await this.active.client.query("SELECT set_config('app.current_tenant_id', $1, true)", [tenantId])
+    }
   }
 }
 

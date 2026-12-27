@@ -5,7 +5,8 @@ import { setJobScheduler } from './job-runner'
 
 async function main() {
   const port = Number(process.env.PORT ?? 4100)
-  const host = process.env.HOST ?? '127.0.0.1'
+  // 生产容器需要监听所有网卡，开发环境可显式设置 HOST=127.0.0.1。
+  const host = process.env.HOST ?? '0.0.0.0'
   const postgres = (process.env.CASEAXIS_STORE ?? 'postgres').toLowerCase() !== 'memory'
   const store = postgres ? await PgStore.open() : undefined
   const externalWorker = (process.env.CASEAXIS_QUEUE ?? 'local').toLowerCase() === 'redis'

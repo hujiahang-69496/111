@@ -25,38 +25,58 @@ BEGIN
   END LOOP;
 END $$;
 
-ALTER TABLE agent_grants ADD CONSTRAINT agent_grants_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE agent_grants ADD CONSTRAINT agent_grants_granted_by_fkey FOREIGN KEY (granted_by) REFERENCES users(id);
-ALTER TABLE audit_events ADD CONSTRAINT audit_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id);
-ALTER TABLE audit_events ADD CONSTRAINT audit_events_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id);
-ALTER TABLE case_members ADD CONSTRAINT case_members_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE case_members ADD CONSTRAINT case_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE case_parties ADD CONSTRAINT case_parties_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE case_parties ADD CONSTRAINT case_parties_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id);
-ALTER TABLE cases ADD CONSTRAINT cases_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id);
-ALTER TABLE fact_sources ADD CONSTRAINT fact_sources_fact_id_fkey FOREIGN KEY (fact_id) REFERENCES facts(id) ON DELETE CASCADE;
-ALTER TABLE fact_sources ADD CONSTRAINT fact_sources_source_id_fkey FOREIGN KEY (source_id) REFERENCES sources(id);
-ALTER TABLE facts ADD CONSTRAINT facts_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE idempotency_records ADD CONSTRAINT idempotency_records_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE issues ADD CONSTRAINT issues_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE jobs ADD CONSTRAINT jobs_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id);
-ALTER TABLE objectives ADD CONSTRAINT objectives_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE refresh_sessions ADD CONSTRAINT refresh_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
-ALTER TABLE representations ADD CONSTRAINT representations_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE representations ADD CONSTRAINT representations_confirmed_by_fkey FOREIGN KEY (confirmed_by) REFERENCES users(id);
-ALTER TABLE representations ADD CONSTRAINT representations_party_id_fkey FOREIGN KEY (party_id) REFERENCES parties(id);
-ALTER TABLE risks ADD CONSTRAINT risks_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE sources ADD CONSTRAINT sources_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE sources ADD CONSTRAINT sources_previous_version_id_fkey FOREIGN KEY (previous_version_id) REFERENCES sources(id);
-ALTER TABLE sources ADD CONSTRAINT sources_submitter_id_fkey FOREIGN KEY (submitter_id) REFERENCES users(id);
-ALTER TABLE sources ADD CONSTRAINT sources_superseded_by_fkey FOREIGN KEY (superseded_by) REFERENCES sources(id);
-ALTER TABLE tasks ADD CONSTRAINT tasks_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE tasks ADD CONSTRAINT tasks_issue_id_fkey FOREIGN KEY (issue_id) REFERENCES issues(id);
-ALTER TABLE tasks ADD CONSTRAINT tasks_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES users(id);
-ALTER TABLE tasks ADD CONSTRAINT tasks_reviewer_id_fkey FOREIGN KEY (reviewer_id) REFERENCES users(id);
-ALTER TABLE upload_parts ADD CONSTRAINT upload_parts_upload_id_fkey FOREIGN KEY (upload_id) REFERENCES upload_sessions(id) ON DELETE CASCADE;
-ALTER TABLE upload_sessions ADD CONSTRAINT upload_sessions_case_id_fkey FOREIGN KEY (case_id) REFERENCES cases(id) ON DELETE CASCADE;
-ALTER TABLE upload_sessions ADD CONSTRAINT upload_sessions_source_id_fkey FOREIGN KEY (source_id) REFERENCES sources(id);
+DO $$
+DECLARE item record;
+BEGIN
+  FOR item IN
+    SELECT * FROM (VALUES
+      ('agent_grants','agent_grants_case_id_fkey','case_id','cases','id',true),
+      ('agent_grants','agent_grants_granted_by_fkey','granted_by','users','id',false),
+      ('audit_events','audit_events_actor_id_fkey','actor_id','users','id',false),
+      ('audit_events','audit_events_case_id_fkey','case_id','cases','id',false),
+      ('case_members','case_members_case_id_fkey','case_id','cases','id',true),
+      ('case_members','case_members_user_id_fkey','user_id','users','id',false),
+      ('case_parties','case_parties_case_id_fkey','case_id','cases','id',true),
+      ('case_parties','case_parties_party_id_fkey','party_id','parties','id',false),
+      ('cases','cases_owner_id_fkey','owner_id','users','id',false),
+      ('fact_sources','fact_sources_fact_id_fkey','fact_id','facts','id',true),
+      ('fact_sources','fact_sources_source_id_fkey','source_id','sources','id',false),
+      ('facts','facts_case_id_fkey','case_id','cases','id',true),
+      ('idempotency_records','idempotency_records_user_id_fkey','user_id','users','id',false),
+      ('issues','issues_case_id_fkey','case_id','cases','id',true),
+      ('jobs','jobs_case_id_fkey','case_id','cases','id',false),
+      ('objectives','objectives_case_id_fkey','case_id','cases','id',true),
+      ('refresh_sessions','refresh_sessions_user_id_fkey','user_id','users','id',false),
+      ('representations','representations_case_id_fkey','case_id','cases','id',true),
+      ('representations','representations_confirmed_by_fkey','confirmed_by','users','id',false),
+      ('representations','representations_party_id_fkey','party_id','parties','id',false),
+      ('risks','risks_case_id_fkey','case_id','cases','id',true),
+      ('sources','sources_case_id_fkey','case_id','cases','id',true),
+      ('sources','sources_previous_version_id_fkey','previous_version_id','sources','id',false),
+      ('sources','sources_submitter_id_fkey','submitter_id','users','id',false),
+      ('sources','sources_superseded_by_fkey','superseded_by','sources','id',false),
+      ('tasks','tasks_case_id_fkey','case_id','cases','id',false),
+      ('tasks','tasks_issue_id_fkey','issue_id','issues','id',false),
+      ('tasks','tasks_owner_id_fkey','owner_id','users','id',false),
+      ('tasks','tasks_reviewer_id_fkey','reviewer_id','users','id',false),
+      ('upload_parts','upload_parts_upload_id_fkey','upload_id','upload_sessions','id',true),
+      ('upload_sessions','upload_sessions_case_id_fkey','case_id','cases','id',true),
+      ('upload_sessions','upload_sessions_source_id_fkey','source_id','sources','id',false)
+    ) AS x(table_name, constraint_name, column_name, ref_table, ref_column, cascade_delete)
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      WHERE t.relname = item.table_name AND c.conname = item.constraint_name
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I(%I)%s',
+        item.table_name, item.constraint_name, item.column_name, item.ref_table, item.ref_column,
+        CASE WHEN item.cascade_delete THEN ' ON DELETE CASCADE' ELSE '' END
+      );
+    END IF;
+  END LOOP;
+END $$;
 
 -- 运行期还需要一张任务队列游标表与登录失败计数表
 CREATE TABLE IF NOT EXISTS login_attempts (

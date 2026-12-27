@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { assertProductionDataKeyConfigured, decryptBytes, encryptBytes, keyProvider, tenantObjectKey } from '../src/storage-security'
 import { buildApp } from '../src/app'
+import { PgStore } from '../src/pg-store'
 
 test('tenant object keys and authenticated encryption are deterministic in scope and reversible', () => {
   const key = tenantObjectKey('tenant_demo', 'c1', 'source_1')
@@ -79,6 +80,89 @@ test('production app rejects wildcard CORS even when passed as an option', async
   environment.CASEAXIS_DATA_KEY = 'production-data-key-long-enough'
   try {
     await assert.rejects(() => buildApp({ corsOrigin: ['*'], jwtSecret: environment.CASEAXIS_JWT_SECRET }), /CORS_ORIGIN cannot be wildcard/)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete environment[key]
+      else environment[key] = value
+    }
+  }
+})
+
+test('production app requires explicit CORS configuration instead of localhost defaults', async () => {
+  const environment = process.env as Record<string, string | undefined>
+  const previous = {
+    NODE_ENV: environment.NODE_ENV,
+    CASEAXIS_CORS_ORIGIN: environment.CASEAXIS_CORS_ORIGIN,
+    CASEAXIS_S3_BUCKET: environment.CASEAXIS_S3_BUCKET,
+    CASEAXIS_JWT_SECRET: environment.CASEAXIS_JWT_SECRET,
+    CASEAXIS_DATA_KEY: environment.CASEAXIS_DATA_KEY,
+  }
+  environment.NODE_ENV = 'production'
+  delete environment.CASEAXIS_CORS_ORIGIN
+  environment.CASEAXIS_S3_BUCKET = 'caseaxis'
+  environment.CASEAXIS_JWT_SECRET = 'production-jwt-secret-long-enough'
+  environment.CASEAXIS_DATA_KEY = 'production-data-key-long-enough'
+  try {
+    await assert.rejects(() => buildApp({ jwtSecret: environment.CASEAXIS_JWT_SECRET }), /CASEAXIS_CORS_ORIGIN must be set/)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete environment[key]
+      else environment[key] = value
+    }
+  }
+})
+
+test('production app rejects a partially configured TLS pair', async () => {
+  const environment = process.env as Record<string, string | undefined>
+  const previous = {
+    NODE_ENV: environment.NODE_ENV,
+    CASEAXIS_CORS_ORIGIN: environment.CASEAXIS_CORS_ORIGIN,
+    CASEAXIS_S3_BUCKET: environment.CASEAXIS_S3_BUCKET,
+    CASEAXIS_JWT_SECRET: environment.CASEAXIS_JWT_SECRET,
+    CASEAXIS_DATA_KEY: environment.CASEAXIS_DATA_KEY,
+    CASEAXIS_TLS_CERT_PATH: environment.CASEAXIS_TLS_CERT_PATH,
+    CASEAXIS_TLS_KEY_PATH: environment.CASEAXIS_TLS_KEY_PATH,
+  }
+  environment.NODE_ENV = 'production'
+  environment.CASEAXIS_CORS_ORIGIN = 'https://app.example.com'
+  environment.CASEAXIS_S3_BUCKET = 'caseaxis'
+  environment.CASEAXIS_JWT_SECRET = 'production-jwt-secret-long-enough'
+  environment.CASEAXIS_DATA_KEY = 'production-data-key-long-enough'
+  environment.CASEAXIS_TLS_CERT_PATH = 'cert.pem'
+  delete environment.CASEAXIS_TLS_KEY_PATH
+  try {
+    await assert.rejects(() => buildApp({ corsOrigin: ['https://app.example.com'], jwtSecret: environment.CASEAXIS_JWT_SECRET }), /TLS_CERT_PATH and CASEAXIS_TLS_KEY_PATH/)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete environment[key]
+      else environment[key] = value
+    }
+  }
+})
+
+test('production PostgreSQL startup requires a separate migration connection', async () => {
+  const environment = process.env as Record<string, string | undefined>
+  const previous = { NODE_ENV: environment.NODE_ENV, CASEAXIS_MIGRATION_DATABASE_URL: environment.CASEAXIS_MIGRATION_DATABASE_URL }
+  environment.NODE_ENV = 'production'
+  delete environment.CASEAXIS_MIGRATION_DATABASE_URL
+  try {
+    await assert.rejects(() => PgStore.open({ connectionString: 'postgres://unused' }), /CASEAXIS_MIGRATION_DATABASE_URL must be set/)
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete environment[key]
+      else environment[key] = value
+    }
+  }
+})
+
+test('production PostgreSQL startup requires an explicit runtime connection', async () => {
+  const environment = process.env as Record<string, string | undefined>
+  const previous = { NODE_ENV: environment.NODE_ENV, CASEAXIS_DATABASE_URL: environment.CASEAXIS_DATABASE_URL, CASEAXIS_MIGRATION_DATABASE_URL: environment.CASEAXIS_MIGRATION_DATABASE_URL }
+  environment.NODE_ENV = 'production'
+  delete environment.CASEAXIS_DATABASE_URL
+  environment.CASEAXIS_MIGRATION_DATABASE_URL = 'postgres://migration-only'
+  try {
+    await assert.rejects(() => PgStore.open(), /CASEAXIS_DATABASE_URL must be set/)
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete environment[key]

@@ -33,12 +33,14 @@ export async function buildApp(options: AppOptions = {}): Promise<{ app: Fastify
   const configuredCors = process.env.CASEAXIS_CORS_ORIGIN?.split(',').map(value => value.trim()).filter(Boolean)
   const effectiveCors = options.corsOrigin ?? configuredCors ?? ['http://127.0.0.1:3000', 'http://localhost:3000']
   const effectiveCorsList = Array.isArray(effectiveCors) ? effectiveCors : [effectiveCors]
+  if (process.env.NODE_ENV === 'production' && !options.corsOrigin && !configuredCors?.length) throw new Error('CASEAXIS_CORS_ORIGIN must be set in production')
   if (process.env.NODE_ENV === 'production' && effectiveCorsList.length === 0) throw new Error('CASEAXIS_CORS_ORIGIN must be set in production')
   if (process.env.NODE_ENV === 'production' && effectiveCorsList.some(origin => origin === '*')) throw new Error('CASEAXIS_CORS_ORIGIN cannot be wildcard in production')
   if (process.env.NODE_ENV === 'production' && !process.env.CASEAXIS_S3_BUCKET) throw new Error('CASEAXIS_S3_BUCKET must be set in production')
   if (process.env.NODE_ENV === 'production') assertProductionDataKeyConfigured()
   const tlsCert = process.env.CASEAXIS_TLS_CERT_PATH
   const tlsKey = process.env.CASEAXIS_TLS_KEY_PATH
+  if ((tlsCert && !tlsKey) || (!tlsCert && tlsKey)) throw new Error('CASEAXIS_TLS_CERT_PATH and CASEAXIS_TLS_KEY_PATH must be configured together')
   const https = tlsCert && tlsKey ? { https: { cert: readFileSync(tlsCert), key: readFileSync(tlsKey) } } : {}
   const app = Fastify({ logger: false, requestIdHeader: 'x-request-id', ...https })
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, body, done) => done(null, body))

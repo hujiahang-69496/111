@@ -7,7 +7,7 @@ import { Court } from './Court'
 
 export function Dashboard() {
   const {today,now,data,navigate,open,live}=useDesk()
-  const [tab,setTab]=useState<'tasks'|'reviews'>('tasks')
+  const [tab,setTab]=useSessionState<'tasks'|'reviews'>('caseaxis.ui.dashboard.tab','tasks')
   const work=myWork(data)
   const waiting=reviews(data)
   const risks=riskList(data)

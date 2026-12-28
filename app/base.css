@@ -170,6 +170,8 @@ main { margin:auto; max-width:1640px; padding:24px var(--pad) 42px }
 .toast.error { background:#7a2e2bf5 }
 .toast.error svg { color:#ffc3bd }
 .skeleton { border-radius:7px; min-height:14px; background:linear-gradient(100deg,#edf1f6 25%,#f8fafc 38%,#edf1f6 63%); background-size:400% 100%; animation:skeleton-shimmer 1.35s ease-in-out infinite }
+.skeleton-stack { display:flex; flex-direction:column; gap:12px; padding:6px 0 }
+.skeleton-stack .skeleton { height:68px; border-radius:10px }
 .line-clamp-2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 ::placeholder { color:#5d6b80; opacity:1 }
 @keyframes reveal { from{opacity:0}to{opacity:1} }

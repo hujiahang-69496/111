@@ -185,6 +185,10 @@ export function SettingsPage(){
         {i===3&&<button className="text-link fit" onClick={()=>navigate('settings/agent')}>{live?'查看当前 Agent 授权':'查看本地授权范围'}<ChevronRight size={14}/></button>}
         {i===4&&<button className="text-link fit" onClick={()=>navigate('settings/record')}>{live?'查看服务端操作记录':'查看演示记录'}<ChevronRight size={14}/></button>}
       </Block>)}</div>
+      <div className="cards-grid status-grid" aria-label="当前运行状态">
+        <Block title="当前工作空间" className="panel-body flow"><Dict rows={[["连接模式",live?'服务端 live API':'浏览器 demo 模式'],['当前账号',data.currentUser?.name ?? '陈予安'],['可见案件',String(data.cases.length)],['数据保存',live?'服务端持久化':'当前标签页会话存储']]}/></Block>
+        <Block title="运行与审计" className="panel-body flow"><Dict rows={[["工作台事件",live?'SSE 连接与游标补偿':'本地活动流'],['审计校验',live?'可在操作记录页发起校验':'仅展示本地活动'],['最近活动',String(data.events.length)],['提示',live?'变更会按账号权限写入服务端':'演示数据仅用于本地操作练习']]}/></Block>
+      </div>
     </>:mode==='agent'?<AgentGrants/>
     :<div className="stack">
       <AuditVerification/>

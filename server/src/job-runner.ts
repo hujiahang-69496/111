@@ -64,11 +64,14 @@ export function runJob(store: MemoryStore, jobId: string) {
     if (job.kind === 'SOURCE_PROCESSING') {
       const source = store.sources.get(String(job.payload.source_id))
       if (!source || source.tenantId !== job.tenantId || source.caseId !== job.caseId) throw new Error('source scope mismatch')
-      const manualReview = ['IMAGE', 'OTHER'].includes(source.sourceType)
+      // 当前服务只对已经是纯文本载荷的 TXT/PDF_TEXT 做确定性解析。
+      // DOCX、图片、音视频和未知格式没有接入真实解析引擎时必须进入人工复核，
+      // 不能把“未解析”伪装成 SUCCEEDED 继续流入挖掘链路。
+      const manualReview = !['TXT', 'PDF_TEXT'].includes(source.sourceType)
       source.securityStatus = 'PASSED'
       source.reviewStatus = 'REVIEW_REQUIRED'
       source.parseStatus = manualReview ? 'MANUAL_REVIEW' : 'SUCCEEDED'
-      source.locatorSummary ??= manualReview ? '图片或未知格式材料待人工定位' : '正文待律师复核'
+      source.locatorSummary ??= manualReview ? `${source.sourceType} 材料待人工解析与定位` : '正文待律师复核'
       source.quote ??= manualReview ? undefined : '文本已解析，等待律师确认引用。'
       source.updatedAt = nowIso()
     }

@@ -4,11 +4,18 @@ import { addAudit, auth, getCase } from '../context'
 import { parse, evidencePackagePreviewSchema } from '../validation'
 import { id, nowIso, sha256 } from '../utils'
 import { MemoryStore } from '../store'
+import { assertExternalShareAllowed } from '../agent-gateway'
 
 type PackagePurpose = 'INTERNAL_REVIEW' | 'CLIENT_SHARE' | 'COURT_SUBMISSION'
 
 function isExternalPurpose(purpose: PackagePurpose) {
   return purpose === 'CLIENT_SHARE' || purpose === 'COURT_SUBMISSION'
+}
+
+const sensitivityRank: Record<string, number> = { T1: 1, T2: 2, T3: 3, T4: 4 }
+function redactExternal(value: string | undefined, sensitivity: string | undefined) {
+  if (!value || (sensitivityRank[sensitivity ?? 'T2'] ?? 2) <= 1) return value
+  return value.replace(/[\u4e00-\u9fff]{2,4}/g, '[已脱敏]').replace(/\b\d{6,}\b/g, '[已脱敏]')
 }
 
 export function registerEvidencePackageRoutes(app: FastifyInstance, store: MemoryStore) {
@@ -29,6 +36,13 @@ export function registerEvidencePackageRoutes(app: FastifyInstance, store: Memor
       ? requestedSources.filter(source => source.externalShareDisabled === false && source.sensitivity !== 'T4')
       : requestedSources
     if (isClient && !sources.length) throw conflict('EVIDENCE_PACKAGE_BLOCKED', '当前案件没有允许客户查看的材料')
+    if (isExternalPurpose(body.purpose)) {
+      for (const source of sources) {
+        if (source.externalShareDisabled !== false) throw conflict('EXTERNAL_SHARE_BLOCKED', '证据包包含尚未允许外发的材料', { source_id: source.id })
+        if (source.sensitivity === 'T4') throw conflict('EXTERNAL_SHARE_BLOCKED', 'T4 材料禁止外发', { source_id: source.id })
+        assertExternalShareAllowed(source)
+      }
+    }
     const visibleSourceIds = new Set(sources.map(source => source.id))
     const notReady = sources.filter(source => {
       const parsed = source.parseStatus === 'SUCCEEDED' || (source.parseStatus === 'MANUAL_REVIEW' && source.reviewStatus === 'APPROVED')
@@ -64,7 +78,7 @@ export function registerEvidencePackageRoutes(app: FastifyInstance, store: Memor
       created_at: nowIso(),
       generated_by: auth(request).userId,
       source_versions: sources.map(source => ({ source_id: source.id, version: source.version, sha256: source.sha256, filename: source.originalFilename, sensitivity: source.sensitivity ?? 'T2' })),
-      redaction_policy: isExternalPurpose(body.purpose) ? 'EXTERNAL_DEFAULT' : 'INTERNAL_DEFAULT',
+      redaction_policy: isExternalPurpose(body.purpose) ? 'EXTERNAL_V1_T2_PLUS_RULE_REDACTION' : 'INTERNAL_DEFAULT',
       hash_algorithm: 'SHA-256',
     }
     const entries = {
@@ -76,7 +90,7 @@ export function registerEvidencePackageRoutes(app: FastifyInstance, store: Memor
       legal_reviews: legalReviews,
       strategies,
       documents: documents.map(document => ({ document_id: document.id, kind: document.kind, title: document.title, status: document.status, snapshot_id: document.snapshotId, content_hash: document.contentHash })),
-      sources: sources.map(source => ({ source_id: source.id, filename: source.originalFilename, version: source.version, sha256: source.sha256, locator_summary: source.locatorSummary, quote: source.quote, original_included: body.include_originals && !isClient && !source.externalShareDisabled && source.sensitivity !== 'T4' })),
+      sources: sources.map(source => ({ source_id: source.id, filename: source.originalFilename, version: source.version, sha256: source.sha256, locator_summary: isExternalPurpose(body.purpose) ? redactExternal(source.locatorSummary, source.sensitivity) : source.locatorSummary, quote: isExternalPurpose(body.purpose) ? redactExternal(source.quote, source.sensitivity) : source.quote, original_included: body.include_originals && !isClient && !source.externalShareDisabled && source.sensitivity !== 'T4' })),
     }
     const checksums = Object.fromEntries(Object.entries(entries).map(([name, value]) => [`${name}.json`, sha256(value)]))
     const packageHash = sha256({ manifest, checksums })

@@ -57,6 +57,8 @@ test('client evidence package cannot expose internal analysis', async t => {
   assert.equal(externalBody.entries.strategies.length, 0)
   assert.equal(externalBody.entries.documents.length, 0)
   assert.equal(externalBody.entries.sources[0].original_included, false)
+  assert.equal(externalBody.manifest.redaction_policy, 'EXTERNAL_V1_T2_PLUS_RULE_REDACTION')
+  assert.match(externalBody.entries.sources[0].quote, /已脱敏/)
   assert.ok(externalBody.entries.facts.every((fact: { review: string }) => fact.review === 'LAWYER_ACCEPTED'))
   assert.ok(externalBody.entries.facts.every((fact: { source_ids: string[] }) => fact.source_ids.every(sourceId => sourceId === 'e1')))
   assert.equal(externalBody.entries.facts.some((fact: { id: string }) => fact.id === 'f1'), false)
@@ -64,6 +66,17 @@ test('client evidence package cannot expose internal analysis', async t => {
   const blocked = await app.inject({ method: 'POST', url: '/v1/cases/c1/evidence-packages/preview', headers: { authorization: `Bearer ${clientToken}` }, payload: { purpose: 'CLIENT_SHARE' } })
   assert.equal(blocked.statusCode, 200)
   assert.equal(JSON.parse(blocked.body).entries.sources.length, 1)
+})
+
+test('external package rejects a source that has not been explicitly enabled', async t => {
+  const { app } = await buildApp({ jwtSecret: 'test-secret', corsOrigin: [] })
+  await app.ready()
+  t.after(() => app.close())
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'chen@example.local', password: 'demo-password' } })
+  const token = JSON.parse(login.body).access_token as string
+  const response = await app.inject({ method: 'POST', url: '/v1/cases/c1/evidence-packages/preview', headers: { authorization: `Bearer ${token}` }, payload: { purpose: 'CLIENT_SHARE', source_ids: ['e2'] } })
+  assert.equal(response.statusCode, 409)
+  assert.equal(JSON.parse(response.body).code, 'EXTERNAL_SHARE_BLOCKED')
 })
 
 test('evidence package preview rejects an explicit empty source list', async t => {

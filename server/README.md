@@ -73,6 +73,8 @@ npm run server:dev:memory
 - 审计事件按租户追加 `previous_hash`/`chain_hash` 连续性字段，`/v1/cases/:caseId/audit-events/verify` 可校验当前租户的链完整性。
 - `lib/api.ts` 提供静态前端的 `demo/live` API 适配基础，包含令牌存储、401 刷新、幂等键、If-Match 和 job 轮询。
 - 对象存储配置 `CASEAXIS_S3_BUCKET` 后，上传接口接受 `application/octet-stream` 真实分片，服务端复算每片 SHA-256，使用 S3 multipart 完成合并，并提供带有效期的内部下载 URL。未配置 S3 时保留演示模式的 JSON 分片登记路径。
+- 当前解析门禁只把 `TXT` 和 `PDF_TEXT` 视为确定性文本解析。`DOCX`、图片、音频、视频和未知格式在没有真实解析引擎时统一进入 `MANUAL_REVIEW`，不会被标记为解析成功。
+- `CLIENT_SHARE` 和 `COURT_SUBMISSION` 证据包必须逐份材料显式开启外发权限，T4 材料始终拒绝外发，T2 及以上材料的定位和引文经过版本化规则脱敏。
 - `CASEAXIS_DATA_KEYS_JSON` 与 `CASEAXIS_ACTIVE_DATA_KEY_ID` 提供本地密钥环和轮换语义。S3 默认使用 AES256 服务端加密，配置 `CASEAXIS_S3_SSE=aws:kms` 时使用 KMS key id。
 - `GET /v1/cases/:caseId/ai-metrics` 返回 provider、Token 用量、耗时和拒绝统计。`server/evals/agent-eval.json` 是确定性 mock provider 的回归夹具，不代表真实模型质量评测。
 - `ORG_ADMIN` 可以管理部门和成员，`CLIENT` 只能访问被授予的案件并提交受限说明，案件团队通过审核接口改变提交状态。

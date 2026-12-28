@@ -82,6 +82,22 @@ test('M1.2 upload, review and correction cascade', async t => {
   assert.ok(result.source.previous_version_id)
 })
 
+test('unsupported source formats fail closed into manual review', async t => {
+  const { app } = await setup()
+  t.after(() => app.close())
+  const token = await login(app)
+  const start = await app.inject({ method: 'POST', url: '/v1/cases/c1/uploads', headers: auth(token), payload: { filename: '未解析文档.docx', bytes: 4, source_type: 'DOCX' } })
+  assert.equal(start.statusCode, 201)
+  const upload = JSON.parse(start.body)
+  await app.inject({ method: 'PUT', url: `/v1/uploads/${upload.upload_id}/parts/1`, headers: auth(token), payload: { bytes: 4, sha256: 'a'.repeat(64) } })
+  const complete = await app.inject({ method: 'POST', url: `/v1/uploads/${upload.upload_id}/complete`, headers: auth(token), payload: { sha256: 'b'.repeat(64), total_bytes: 4 } })
+  assert.equal(complete.statusCode, 202)
+  await new Promise(resolve => setTimeout(resolve, 40))
+  const source = await app.inject({ method: 'GET', url: `/v1/cases/c1/sources/${upload.source_id}`, headers: auth(token) })
+  assert.equal(source.statusCode, 200)
+  assert.equal(JSON.parse(source.body).parse_status, 'MANUAL_REVIEW')
+})
+
 test('M1.3 task, mining and lifecycle guards', async t => {
   const { app } = await setup()
   t.after(() => app.close())

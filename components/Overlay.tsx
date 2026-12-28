@@ -40,14 +40,17 @@ export function Overlay({modal:m}:{modal:Modal}) {
   return <Dialog title="内容已变更" footer={<button type="button" className="btn" onClick={back}>返回</button>}><Empty title="当前记录不可用"/></Dialog>
 }
 function Messages({page}:{page:string}){
-  const {data,back,update}=useDesk()
+  const {data,back,update,reload}=useDesk()
   const all=page==='notifications'
   const risks=riskList(data)
   const count=reviews(data).length
   const ids=[...risks,...reviews(data)].map(v=>v.id)
   const unread=ids.filter(v=>!data.notificationsRead.includes(v)).length
   return <Dialog title={all?'消息通知':page==='reviews'?'待我审核':'案件风险'} drawer subtitle={all?(unread?unread+' 条未读 · 标记已读不会代替审核':'消息均已读'):undefined}
-    footer={<>{all&&<button className="btn" type="button" disabled={!unread} onClick={()=>update(s=>{s.notificationsRead=ids})}><Check size={15}/>全部已读</button>}<button className="btn primary" type="button" onClick={back}>关闭</button></>}>
+    footer={<>{all&&<button className="btn" type="button" disabled={!unread} onClick={()=>{
+      if(caseAxisApi.isLive()) void caseAxisApi.request('/v1/notifications/read',{method:'POST',body:{notification_ids:ids}}).then(()=>reload()).catch(()=>{})
+      else update(s=>{s.notificationsRead=ids})
+    }}><Check size={15}/>全部已读</button>}<button className="btn primary" type="button" onClick={back}>关闭</button></>}>
     {page!=='reviews'&&<div className="sheet-list">
       <h3>待复核风险 <span className="total">{risks.length}</span></h3>
       {risks.length?risks.map(r=><RiskRow key={r.id} risk={r}/>):<Empty title="暂无待处理风险"/>}

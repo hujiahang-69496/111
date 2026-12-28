@@ -55,7 +55,7 @@ function attachSamples(s:Store,record:Practice) {
   addEvent(s,record,'evidence','附上 4 份样例材料，等待逐件审核')
 }
 export function CaseForm() {
-  const {data,update,navigate,toast,compact}=useDesk()
+  const {data,update,navigate,toast,compact,reload}=useDesk()
   const [mode,set]=useState('manual')
   const [base,change]=useState<Base>({title:'',cause:causes[0],stage:stages[0]})
   const [v,fill]=useState<PartyForm>(blank)
@@ -85,6 +85,30 @@ export function CaseForm() {
     const id=uid('case')
     const serial='AX-'+stamp().slice(0,4)+'-'+String(1+Math.max(0,...data.cases.map(c=>Number(c.serial.split('-').at(-1))||0))).padStart(3,'0')
     const load=compatible&&attach
+    if(caseAxisApi.isLive()){
+      void (async()=>{
+        try{
+          const created=await caseAxisApi.request<{ case_id:string }>('/v1/cases',{method:'POST',body:{title:base.title.trim(),cause:base.cause,procedure_stage:base.stage,member_ids:data.currentUser?.id?[data.currentUser.id]:[]}})
+          let clientPartyId:string|undefined
+          let opponentPartyId:string|undefined
+          if(v.client.trim()){
+            const response=await caseAxisApi.request<{ party:{ id:string; party_id?:string } }>(`/v1/cases/${encodeURIComponent(created.case_id)}/parties`,{method:'POST',body:{display_name:v.client.trim(),party_type:'PERSON'}})
+            clientPartyId=response.party.party_id ?? response.party.id
+          }
+          if(v.opponent.trim()){
+            const response=await caseAxisApi.request<{ party:{ id:string; party_id?:string } }>(`/v1/cases/${encodeURIComponent(created.case_id)}/parties`,{method:'POST',body:{display_name:v.opponent.trim(),party_type:'PERSON'}})
+            opponentPartyId=response.party.party_id ?? response.party.id
+          }
+          if(v.position && clientPartyId && opponentPartyId){
+            await caseAxisApi.request(`/v1/cases/${encodeURIComponent(created.case_id)}/position-confirmations`,{method:'POST',body:{client_party_id:clientPartyId,opponent_party_id:opponentPartyId,role:v.role,authorization_scope:v.authorization,goal:v.goal.trim(),goal_type:v.goalType,issue_titles:v.topics.split('\n').map(item=>item.trim()).filter(Boolean)}})
+          }
+          await reload()
+          navigate(toCase(created.case_id))
+          toast(load?'案件已创建。示例材料需通过上传流程进入服务端':'案件已创建')
+        }catch(error){toast(error instanceof Error?error.message:'案件创建失败')}
+      })()
+      return
+    }
     const record:Practice={...base,...normalized(v),id,title:base.title.trim(),serial,snapshot:1,owner:me,members:[me,'林知夏','许嘉宁'],
       position:!compact&&v.position,state:!compact&&v.position?'ACTIVE':'INTAKE',updated:stamp(),summary:'',memo:'',loanSample:load,approvals:[]}
     update(s=>{

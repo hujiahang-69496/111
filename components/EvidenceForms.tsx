@@ -74,6 +74,7 @@ export function Source({id}:{id:string}){
   const [locator,locate]=useState(f.locator)
   const [when,setDate]=useState(f.date)
   const [err,error]=useState('')
+  const [saving,setSaving]=useState(false)
   const locked=readonly(c)||compact
   const first=f.status==='LOCAL'
   const editing=first||action==='edit'
@@ -86,6 +87,8 @@ export function Source({id}:{id:string}){
     if(!reject&&(!correction.trim()||!locator.trim()))return error('请补录原文和定位信息后再审核。')
     if(!reject&&action==='edit'&&!changes)return error('尚无更正，请修改识别结果或载体。')
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           if(action==='edit'&&!reject){
@@ -96,6 +99,7 @@ export function Source({id}:{id:string}){
             await reload();back();toast(reject?'已记录退回原因':'已完成材料审核')
           }
         }catch(error){toast(error instanceof Error?error.message:'材料操作失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -120,12 +124,12 @@ export function Source({id}:{id:string}){
       toast(reject?'已记录退回原因':first?'内容已补录，等待审核':action==='edit'?'已留存原版本，相关分析待复核':'已通过内部材料审核')
     }
   }
-  const foot=locked?<button className="btn" type="button" onClick={back}>返回</button>:reject?<><button type="button" className="btn" onClick={()=>{pick('read');error('')}}>取消</button><button type="button" className="btn danger" onClick={()=>save('REJECTED')}>确认退回</button></>:<>
-    {(first||f.status==='PENDING_REVIEW')&&<button className="btn danger" type="button" onClick={()=>{pick('reject');error('')}}>退回补交</button>}
-    {!first&&f.status!=='REJECTED'&&<button type="button" className="btn" onClick={()=>{pick(editing?'read':'edit');write(f.correction||f.quote);mark(f.carrier);error('')}}>{editing?'取消更正':'更正识别结果'}</button>}
+  const foot=locked?<button className="btn" type="button" onClick={back}>返回</button>:reject?<><button type="button" className="btn" disabled={saving} onClick={()=>{pick('read');error('')}}>取消</button><button type="button" className={'btn danger'+(saving?' loading':'')} disabled={saving} aria-busy={saving} onClick={()=>save('REJECTED')}>{saving?'处理中…':'确认退回'}</button></>:<>
+    {(first||f.status==='PENDING_REVIEW')&&<button className="btn danger" type="button" disabled={saving} onClick={()=>{pick('reject');error('')}}>退回补交</button>}
+    {!first&&f.status!=='REJECTED'&&<button type="button" className="btn" disabled={saving} onClick={()=>{pick(editing?'read':'edit');write(f.correction||f.quote);mark(f.carrier);error('')}}>{editing?'取消更正':'更正识别结果'}</button>}
     <span className="spacer"/>
     <button className="btn" type="button" onClick={()=>open({type:'newTask',caseId:c.id,source:id,title:'补查'+f.name,reason:f.purpose})}>建补证任务</button>
-    {first?<button className="btn primary" type="button" onClick={()=>save('PENDING_REVIEW')}>保存并送审</button>:editing||f.status==='PENDING_REVIEW'?<button className="btn primary" type="button" onClick={()=>save('APPROVED')}>{editing?'保存更正并审核':'审核通过'}</button>:<button className="btn primary" type="button" onClick={back}>完成</button>}
+    {first?<button className={'btn primary'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={()=>save('PENDING_REVIEW')}>{saving?'处理中…':'保存并送审'}</button>:editing||f.status==='PENDING_REVIEW'?<button className={'btn primary'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={()=>save('APPROVED')}>{saving?'处理中…':editing?'保存更正并审核':'审核通过'}</button>:<button className="btn primary" type="button" onClick={back}>完成</button>}
   </>
   return <Dialog title="来源核查" subtitle={<CaseLink id={c.id}/>} wide className="source-dialog" footer={foot}>
     <div className="source-grid">
@@ -206,6 +210,7 @@ export function FactDetail({id}:{id:string}){
   const [support,pick]=useState(f.support)
   const [checked,check]=useState(false)
   const [err,error]=useState('')
+  const [saving,setSaving]=useState(false)
   const locked=readonly(c)||compact
   const invalid=[...f.sources,...f.contrary].some(ref=>!canUseSource(data,c.id,ref))
   const decide=(review:Fact['review'])=>{
@@ -214,11 +219,14 @@ export function FactDetail({id}:{id:string}){
     if(review==='LAWYER_ACCEPTED'&&(invalid||!checked||support==='UNASSESSED'))return error('请核对引用、选择证据支持状态并确认已复核原文。')
     if(caseAxisApi.isLive()){
       if(review==='PENDING_REVIEW')return error('当前状态不能提交该复核动作。')
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/facts/${encodeURIComponent(id)}/review`,{method:'POST',ifMatch:f.version,body:{decision:review==='LAWYER_ACCEPTED'?'LAWYER_ACCEPTED':review,support_status:support==='PARTIAL'?'PARTIALLY_SUPPORTED':support==='NEEDS_MORE'?'NEEDS_MORE_EVIDENCE':support,note:note.trim()}})
           await reload();back();toast('已记录事实复核意见')
         }catch(error){toast(error instanceof Error?error.message:'事实复核失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -229,8 +237,8 @@ export function FactDetail({id}:{id:string}){
     })){back();toast('已记录事实复核意见')}
   }
   return <Dialog title="事实复核" subtitle={<CaseLink id={f.caseId}/>} drawer footer={locked?<button type="button" className="btn" onClick={back}>返回</button>:<>
-    <button type="button" className="btn danger" onClick={()=>decide('REJECTED')}>驳回</button><button type="button" className="btn" onClick={()=>open({type:'newTask',caseId:c.id,title:'补证 · '+f.title,issue:f.title,reason:f.note,source:f.sources[0]})}>转补证任务</button>
-    <button className="btn primary" type="button" disabled={invalid} onClick={()=>decide('LAWYER_ACCEPTED')}>确认纳入底稿</button>
+    <button type="button" className="btn danger" disabled={saving} onClick={()=>decide('REJECTED')}>驳回</button><button type="button" className="btn" disabled={saving} onClick={()=>open({type:'newTask',caseId:c.id,title:'补证 · '+f.title,issue:f.title,reason:f.note,source:f.sources[0]})}>转补证任务</button>
+    <button className={'btn primary'+(saving?' loading':'')} type="button" disabled={invalid||saving} aria-busy={saving} onClick={()=>decide('LAWYER_ACCEPTED')}>{saving?'处理中…':'确认纳入底稿'}</button>
   </>}>
     <div className="flow">
       <div className="row"><span className="serial">{f.when} · V{f.version}</span><FactBadge f={f}/><Support f={f}/></div>
@@ -261,6 +269,7 @@ export function MiningConfig({c}:{c:Practice}){
   const [agree,check]=useState(false)
   const [grants,setGrants]=useState<Record<string, unknown>[]>([])
   const [grantId,selectGrant]=useState('')
+  const [saving,setSaving]=useState(false)
   useEffect(()=>{
     if(!caseAxisApi.isLive()) return
     void caseAxisApi.listAgentGrants(c.id).then(result=>setGrants(result.items.filter(item=>String(item.status)==='ACTIVE'))).catch(()=>setGrants([]))
@@ -270,6 +279,8 @@ export function MiningConfig({c}:{c:Practice}){
   const save=()=>{
     if(disabled)return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           const started=await caseAxisApi.startMining(c.id,{ mode:mode==='issue'?'ISSUE':mode==='incremental'?'SOURCE_SET':'FULL_CASE', purpose:mode==='issue'?'围绕争议焦点：'+issue:'核查案件材料与已登记关系', source_ids:selected, grant_id:grantId || undefined })
@@ -277,6 +288,7 @@ export function MiningConfig({c}:{c:Practice}){
           await reload()
           back();toast('已提交后端挖掘任务，结果已刷新')
         }catch(error){toast(error instanceof Error?error.message:'挖掘任务提交失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -290,7 +302,7 @@ export function MiningConfig({c}:{c:Practice}){
       addEvent(s,r,'mining',r.agentMode+' · 本地检查 S'+r.snapshot,'选取 '+selected.length+' 份，排除 '+(inCase(s.files,c.id).length-selected.length)+' 份'+(r.analysisIssue?' · '+issue:''))
     })){back();toast('已完成本地检查，请核查线索')}
   }
-  return <Dialog title="确认挖掘范围" subtitle={c.title+' · S'+c.snapshot} onSubmit={save} footer={<FormButtons submit="执行本地检查" disabled={disabled}/>}>
+  return <Dialog title="确认挖掘范围" subtitle={c.title+' · S'+c.snapshot} onSubmit={save} footer={<FormButtons submit={caseAxisApi.isLive()?'开始挖掘任务':'执行本地检查'} disabled={disabled} loading={saving}/>}>
     <div className="flow">
       <Segmented options={{full:'全案',issue:'指定争点',incremental:'增量重评'}} value={mode} onChange={pick} label="挖掘模式"/>
       {mode==='issue'&&<Field label="争议焦点"><Select label="争议焦点" include="请选择本次争点" options={c.issues} value={issue} onChange={e=>choose(e.target.value)}/></Field>}

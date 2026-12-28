@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { caseOf, dayOf, me, myWork, parseHash, readonly, reviews, riskList, sections, stamp, tabs, toCase, type Modal, type Route, type Section, type Store, type Tab } from '../lib/model'
 import { makeStore } from '../lib/sample'
-import { CaseAxisApi } from '../lib/api'
+import { ApiError, CaseAxisApi } from '../lib/api'
 import { fetchLiveStore } from '../lib/live-store'
 import { Avatar, Context, IconButton, useDesk, useSmall, type Desk } from './ui'
 import { Dashboard } from './Dashboard'
@@ -29,6 +29,9 @@ export function Workspace() {
   const [volatile,setVolatile]=useState(false)
   const [needLogin,setNeedLogin]=useState(false)
   const [authError,setAuthError]=useState('')
+  const [bootError,setBootError]=useState('')
+  const [loginBusy,setLoginBusy]=useState(false)
+  const [streamState,setStreamState]=useState<'connecting'|'connected'|'reconnecting'>('connecting')
   const [email,setEmail]=useState('chen@example.local')
   const [password,setPassword]=useState('demo-password')
   const [route,setRoute]=useState<Route>({page:'home'})
@@ -66,14 +69,18 @@ export function Workspace() {
     const connect = async()=>{
       while(!stopped){
         try{
+          setStreamState('connecting')
           await liveApi.streamWorkbench({
             cursor:sseCursor.current,
             signal:controller.signal,
             onCursor:cursor=>{sseCursor.current=cursor},
             onActivity:()=>{void reload().catch(()=>{})},
+            onStatus:status=>{if(status==='connected')setStreamState('connected')},
           })
+          if(!stopped)setStreamState('reconnecting')
         }catch(error){
           if(controller.signal.aborted) return
+          setStreamState('reconnecting')
           await new Promise(resolve=>setTimeout(resolve,1000))
         }
       }
@@ -104,12 +111,15 @@ export function Workspace() {
     if(liveMode){
       let active=true
       const loadLive=async()=>{
+        setBootError('')
         try{
           await liveApi.request('/v1/auth/me')
           const remote=await fetchLiveStore(liveApi)
           if(active){setData(remote);setNeedLogin(false);setReady(true)}
-        }catch{
-          if(active){setNeedLogin(true);setReady(true)}
+        }catch(error){
+          if(!active)return
+          if(error instanceof ApiError && error.status===401){setNeedLogin(true);setReady(true)}
+          else {setBootError(error instanceof Error?error.message:'无法连接后端服务');setReady(true)}
         }
       }
       void loadLive()
@@ -161,26 +171,32 @@ export function Workspace() {
   const ctx:Desk={data,route,current,navigate,open,back:()=>push(s=>s.slice(0,-1)),replace:m=>push(s=>[...s.slice(0,-1),m]),dismiss:close,toast,update:change,edit,now,today:now.slice(0,10),reset,reload,compact}
   const pages:Record<Section,ReactNode>={home:<Dashboard/>,cases:<Directory/>,tasks:<TasksPage/>,inbox:<InboxPage/>,team:<TeamPage/>,settings:<SettingsPage/>}
   const loginLive=async()=>{
+    if(loginBusy)return
     setAuthError('')
+    setLoginBusy(true)
     try{
       await liveApi.login(email,password)
       setData(await fetchLiveStore(liveApi))
       setNeedLogin(false)
+      setBootError('')
     }catch(error){setAuthError(error instanceof Error?error.message:'登录失败，请检查后端服务')}
+    finally{setLoginBusy(false)}
   }
-  if(liveMode&&needLogin) return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',background:'#f5f7fa',fontFamily:'inherit'}}>
-    <form onSubmit={e=>{e.preventDefault();void loginLive()}} style={{width:360,padding:28,borderRadius:16,background:'#fff',boxShadow:'0 12px 40px rgba(20,35,60,.12)',display:'grid',gap:14}}>
-      <h2 style={{margin:0,fontSize:20}}>案轴 CaseAxis · live API 登录</h2>
-      <p style={{margin:0,color:'#5d6b7a',fontSize:13}}>当前为后端事实源模式，数据来自 /v1 接口。</p>
-      <label style={{display:'grid',gap:6,fontSize:13}}>邮箱<input value={email} onChange={e=>setEmail(e.target.value)} type="email" required style={{padding:'9px 11px',border:'1px solid #d4dce6',borderRadius:8}}/></label>
-      <label style={{display:'grid',gap:6,fontSize:13}}>密码<input value={password} onChange={e=>setPassword(e.target.value)} type="password" required style={{padding:'9px 11px',border:'1px solid #d4dce6',borderRadius:8}}/></label>
-      {authError&&<p role="alert" style={{margin:0,color:'#c0392b',fontSize:13}}>{authError}</p>}
-      <button type="submit" className="btn primary">登录并加载后端数据</button>
+  if(liveMode&&!ready) return <div className="boot-screen" role="status" aria-live="polite"><div className="boot-card"><span className="boot-mark"><Scale size={26}/></span><strong>正在连接案轴服务</strong><p>正在加载身份、案件与工作台数据…</p><span className="loading-dots" aria-hidden="true"><i/><i/><i/></span></div></div>
+  if(liveMode&&bootError&&!needLogin) return <div className="boot-screen"><div className="boot-card error"><span className="boot-mark"><ShieldCheck size={26}/></span><strong>暂时无法连接服务</strong><p>{bootError}</p><div className="actions"><button className="btn" type="button" onClick={()=>window.location.reload()}>重新连接</button><button className="btn primary" type="button" onClick={()=>setNeedLogin(true)}>使用其他账号登录</button></div></div></div>
+  if(liveMode&&needLogin) return <div className="boot-screen">
+    <form className="login-card" onSubmit={e=>{e.preventDefault();void loginLive()}}>
+      <span className="boot-mark"><Scale size={26}/></span><h2>案轴 CaseAxis · live API 登录</h2>
+      <p>当前为后端事实源模式，数据来自 /v1 接口。</p>
+      <label className="login-field">邮箱<input value={email} onChange={e=>setEmail(e.target.value)} type="email" autoComplete="username" required/></label>
+      <label className="login-field">密码<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete="current-password" required/></label>
+      {authError&&<p role="alert" className="form-error">{authError}</p>}
+      <button type="submit" className={'btn primary'+(loginBusy?' loading':'')} disabled={loginBusy} aria-busy={loginBusy}>{loginBusy?'登录中…':'登录并加载后端数据'}</button>
     </form>
   </div>
   return <Context.Provider value={ctx}>
     <div className={'app'+(mini?' mini':'')+(menu?' menu-open':'')} data-ready={ready}>
-      {liveMode&&<div role="status" style={{padding:'6px 16px',background:'#eaf3ff',color:'#1f4e79',fontSize:12,borderBottom:'1px solid #cfe2f8'}}>live API 联调模式 · 数据由服务端提供；案件、材料审核、挖掘任务和工作台事件已接入。</div>}
+      {liveMode&&<div role="status" className={'live-banner '+(streamState==='connected'?'connected':'reconnecting')}><span className="live-dot" aria-hidden="true"/>{streamState==='connected'?'live API 已连接':'live API 正在重连'} · 数据由服务端提供；案件、材料审核、挖掘任务和工作台事件已接入。</div>}
       <a className="skip" href="#main" onClick={e=>{e.preventDefault();document.getElementById('main')?.focus()}}>跳到主要内容</a>
       {menu&&mobile&&<button className="scrim" aria-label="收起导航" onClick={()=>showMenu(false)}/>}
       <Sidebar close={()=>showMenu(false)} hidden={mobile&&!menu}/>

@@ -63,6 +63,7 @@ export function CaseForm() {
   const [attach,toggle]=useState(true)
   const [err,error]=useState('')
   const [confirm,check]=useState(false)
+  const [saving,setSaving]=useState(false)
   const duplicate=data.cases.some(c=>c.title===base.title.trim())
   const assisted=mode==='assisted'
   const compatible=assisted&&base.cause==='民间借贷纠纷'&&v.client==='张明远'&&v.opponent==='李文博'
@@ -86,6 +87,8 @@ export function CaseForm() {
     const serial='AX-'+stamp().slice(0,4)+'-'+String(1+Math.max(0,...data.cases.map(c=>Number(c.serial.split('-').at(-1))||0))).padStart(3,'0')
     const load=compatible&&attach
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           const created=await caseAxisApi.request<{ case_id:string }>('/v1/cases',{method:'POST',body:{title:base.title.trim(),cause:base.cause,procedure_stage:base.stage,member_ids:data.currentUser?.id?[data.currentUser.id]:[]}})
@@ -106,6 +109,7 @@ export function CaseForm() {
           navigate(toCase(created.case_id))
           toast(load?'案件已创建。示例材料需通过上传流程进入服务端':'案件已创建')
         }catch(error){toast(error instanceof Error?error.message:'案件创建失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -119,7 +123,7 @@ export function CaseForm() {
     })
     navigate(toCase(id));toast('案件已创建 · '+serial)
   }
-  return <Dialog title="新建案件" subtitle="仅用于演练，请勿填入真实案卷信息。" onSubmit={save} footer={<FormButtons submit="创建并进入案件"/>}>
+  return <Dialog title="新建案件" subtitle="仅用于演练，请勿填入真实案卷信息。" onSubmit={save} footer={<FormButtons submit="创建并进入案件" loading={saving}/> }>
     <div className="flow">
       <Segmented label="建案方式" value={mode} onChange={choose} options={{manual:<><PencilLine size={15}/>手动创建</>,assisted:<><Sparkles size={15}/>AI 辅助示例</>}}/>
       {assisted&&<Notice>虚构起诉材料摘录　{sampleClaim} 下方字段为预置候选，可逐项修改。未调用识别或模型服务。</Notice>}
@@ -136,10 +140,13 @@ export function CaseForm() {
 export function Position({c}:{c:Practice}){
   const {edit,back,toast,compact,reload}=useDesk()
   const [v,fill]=useState(fields(c))
+  const [saving,setSaving]=useState(false)
   const changed=JSON.stringify(v)!==JSON.stringify(fields(c))
   const save=()=>{
     if(!changed||compact&&c.position||v.position&&!positionComplete(v))return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           const partyResponse=await caseAxisApi.request<{ items: Array<{ party_id:string; display_name:string }> }>(`/v1/cases/${encodeURIComponent(c.id)}/parties`)
@@ -149,6 +156,7 @@ export function Position({c}:{c:Practice}){
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/position-confirmations`,{method:'POST',body:{client_party_id:client.party_id,opponent_party_id:opponent.party_id,role:v.role,authorization_scope:v.authorization,goal:v.goal,goal_type:v.goalType,issue_titles:v.topics.split('\n').map(item=>item.trim()).filter(Boolean)}})
           await reload();back();toast('已保存代理信息并创建新快照')
         }catch(error){toast(error instanceof Error?error.message:'代理信息保存失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -159,7 +167,7 @@ export function Position({c}:{c:Practice}){
       addEvent(s,r,'parties',v.position?'确认代理立场及客户目标':'更新代理记录，待确认','原立场　'+last,true)
     })){back();toast('已保存代理信息')}
   }
-  return <Dialog title="代理立场与目标" subtitle={c.title} onSubmit={save} footer={<FormButtons disabled={!changed||compact&&c.position} submit={v.position?'保存并确认':'保存为待确认'}/>}>
+  return <Dialog title="代理立场与目标" subtitle={c.title} onSubmit={save} footer={<FormButtons disabled={!changed||compact&&c.position} loading={saving} submit={v.position?'保存并确认':'保存为待确认'}/>}>
     <div className="flow"><PartyFields v={v} onChange={fill}/><Notice>修改内容后需重新确认立场。保存会新增案件快照，原有分析和批准记录保留。</Notice></div>
   </Dialog>
 }
@@ -167,15 +175,19 @@ export function EditDetails({c,memoOnly}:{c:Practice;memoOnly:boolean}){
   const {edit,back,toast,reload}=useDesk()
   const [base,change]=useState<Base>({title:c.title,cause:c.cause,stage:c.stage})
   const [memo,write]=useState(c.memo)
+  const [saving,setSaving]=useState(false)
   const save=()=>{
     if(!base.title.trim())return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           const body=memoOnly?{memo}:{title:base.title.trim(),cause:base.cause,procedure_stage:base.stage}
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}`,{method:'PATCH',ifMatch:c.version ?? c.snapshot,body})
           await reload();back();toast('已保存')
         }catch(error){toast(error instanceof Error?error.message:'案件信息保存失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -185,7 +197,7 @@ export function EditDetails({c,memoOnly}:{c:Practice;memoOnly:boolean}){
       addEvent(s,r,'overview',memoOnly?'更新律师记录':'更新案件信息',undefined,impact)
     })){back();toast('已保存')}
   }
-  return <Dialog title={memoOnly?'编辑律师记录':'编辑案件信息'} onSubmit={save} footer={<FormButtons disabled={!base.title.trim()}/>}>
+  return <Dialog title={memoOnly?'编辑律师记录':'编辑案件信息'} onSubmit={save} footer={<FormButtons disabled={!base.title.trim()} loading={saving}/>}>
     {memoOnly?<Field label="律师记录" hint="独立保存，不会覆盖 AI 候选摘要。"><textarea maxLength={2000} value={memo} rows={8} onChange={e=>write(e.target.value)}/></Field>:<Basics v={base} onChange={change}/>}
   </Dialog>
 }
@@ -194,15 +206,19 @@ export function Lifecycle({c}:{c:Practice}){
   const blocks=closeBlocks(data,c)
   const [target,choose]=useState<Phase>()
   const [note,write]=useState('')
+  const [saving,setSaving]=useState(false)
   const options:Record<Phase,[Phase,string][]>={INTAKE:[['ACTIVE','开始办理']],ACTIVE:[['ON_HOLD','暂停办理'],['CLOSED','登记结案']],ON_HOLD:[['ACTIVE','恢复办理']],CLOSED:[['ARCHIVED','确认归档']],ARCHIVED:[]}
   const change=()=>{
     if(!target||!note.trim()||compact||target==='CLOSED'&&blocks.length)return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/lifecycle`,{method:'POST',ifMatch:c.version ?? c.snapshot,body:{state:target,reason:note.trim()}})
           await reload();back();toast('案件状态已更新')
         }catch(error){toast(error instanceof Error?error.message:'案件状态更新失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -214,7 +230,7 @@ export function Lifecycle({c}:{c:Practice}){
   }
   return <Dialog title="案件管理" subtitle={c.serial+' · '+lifecycle[c.state]} footer={<>
     <button className="btn" type="button" onClick={back}>返回</button>
-    {target&&<button type="button" className="btn primary" disabled={!note.trim()||compact} onClick={change}>确认变更</button>}
+    {target&&<button type="button" className={'btn primary'+(saving?' loading':'')} disabled={!note.trim()||compact||saving} aria-busy={saving} onClick={change}>{saving?'处理中…':'确认变更'}</button>}
   </>}>
     <div className="flow">
       <div className="actions">{!readonly(c)&&<button className="btn" type="button" onClick={()=>open({type:'editCase',caseId:c.id})}>编辑案件信息</button>}
@@ -234,15 +250,19 @@ export function ReviewDecision({c,legal}:{c:Practice;legal:boolean}){
   const [date,setDate]=useState('')
   const [note,write]=useState('')
   const [confirmed,check]=useState(false)
+  const [saving,setSaving]=useState(false)
   const disabled=compact||!confirmed||!note.trim()||legal&&(!source.trim()||!date)||c.analysisAt!==c.snapshot
   const save=()=>{
     if(disabled)return
     if(caseAxisApi.isLive() && legal){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try {
           await caseAxisApi.createLegalReview(c.id,{rule_package_id:source.trim(),source_policy:source.trim(),reasoning:note.trim(),note:`适用时点 ${date}`,snapshot_id:`snap_${c.id}_${c.snapshot}`})
           await reload(); back(); toast('已登记服务端法律复核')
         } catch(e){toast(e instanceof Error?e.message:'法律复核提交失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -252,7 +272,7 @@ export function ReviewDecision({c,legal}:{c:Practice;legal:boolean}){
       addEvent(s,r,legal?'legal':'opposition',(legal?'记录法律审查':'记录中立审查')+' · S'+r.snapshot,note)
     })){back();toast('已记录本地复核意见')}
   }
-  return <Dialog title={legal?'登记法律复核':'记录中立审查'} subtitle={c.serial+' · S'+c.snapshot} onSubmit={save} footer={<FormButtons submit="确认记录" disabled={disabled}/>}>
+  return <Dialog title={legal?'登记法律复核':'记录中立审查'} subtitle={c.serial+' · S'+c.snapshot} onSubmit={save} footer={<FormButtons submit="确认记录" disabled={disabled} loading={saving}/>}>
     <div className="flow">
       <Notice tone="gold">{compact?'窄屏仅可查看，请在授权桌面工作台确认。':'仅演示律师记录流程。系统未连接法律知识库或签章服务，不核验法律效力。'}</Notice>
       {legal&&<><Field label="已核对的依据、法域及版本" required><input required value={source} maxLength={240} onChange={e=>setSource(e.target.value)} placeholder="记录来源、版本、条目及适用范围"/></Field><Field label="适用时点" required><input required type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field></>}
@@ -265,17 +285,21 @@ export function ApprovePlan({c,plan,version}:{c:Practice;plan:string;version:num
   const {data,edit,back,compact,toast,reload}=useDesk()
   const [note,write]=useState('')
   const [checked,check]=useState(false)
+  const [saving,setSaving]=useState(false)
   const blocks=strategyBlocks(data,c)
   const disabled=compact||!!blocks.length||version!==c.snapshot||!note.trim()||!checked
   const save=()=>{
     if(disabled)return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try {
           const requested=await caseAxisApi.requestStrategyApproval(c.id,{plan_key:plan,note:note.trim(),snapshot_id:`snap_${c.id}_${version}`})
           await caseAxisApi.approveStrategy(c.id,requested.approval_id,note.trim())
           await reload(); back(); toast('已完成服务端策略审批')
         } catch(e){toast(e instanceof Error?e.message:'策略审批提交失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -285,7 +309,7 @@ export function ApprovePlan({c,plan,version}:{c:Practice;plan:string;version:num
       addEvent(s,r,'strategy','内部批准策略 V'+r.approvals.length+' · '+plan,note)
     })){back();toast('已登记内部批准版本')}
   }
-  return <Dialog title="审查策略版本" subtitle={c.serial+' · S'+version} onSubmit={save} footer={<FormButtons submit="批准本版" disabled={disabled}/>}>
+  return <Dialog title="审查策略版本" subtitle={c.serial+' · S'+version} onSubmit={save} footer={<FormButtons submit="批准本版" disabled={disabled} loading={saving}/>}>
     <div className="flow">
       <Dict rows={[['候选策略',plan],['委托目标',c.goal],['法律复核',c.lawRecord?.note],['中立意见',c.neutralNote],['上版策略',c.approvals[0]?.plan||'无']]}/>
       {(!!blocks.length||version!==c.snapshot)&&<Notice tone="red">快照已变化或复核条件未满足，请返回核实。</Notice>}

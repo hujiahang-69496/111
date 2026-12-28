@@ -189,13 +189,14 @@ export class CaseAxisApi {
     return this.request<{ run_id: string; job_id: string; status_url: string }>(`/v1/cases/${encodeURIComponent(caseId)}/mining-runs`, { method: 'POST', body: payload })
   }
 
-  async streamWorkbench(options: { cursor?: string; signal?: AbortSignal; onActivity?: (event: Record<string, unknown>) => void; onCursor?: (cursor: string) => void } = {}) {
+  async streamWorkbench(options: { cursor?: string; signal?: AbortSignal; onActivity?: (event: Record<string, unknown>) => void; onCursor?: (cursor: string) => void; onStatus?: (status: 'connected' | 'closed') => void } = {}) {
     const tokens = this.readTokens()
     const headers = new Headers({ Accept: 'text/event-stream' })
     if (tokens?.access_token) headers.set('Authorization', `Bearer ${tokens.access_token}`)
     const query = options.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : ''
     const response = await fetch(`${this.baseUrl}/v1/workbench/stream${query}`, { headers, signal: options.signal })
     if (!response.ok || !response.body) throw new ApiError(response.status, { code: 'SSE_CONNECT_FAILED', message: '工作台事件流连接失败' })
+    options.onStatus?.('connected')
     const reader = response.body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
@@ -218,7 +219,7 @@ export class CaseAxisApi {
           } catch {}
         }
       }
-    } finally { reader.releaseLock() }
+    } finally { reader.releaseLock(); options.onStatus?.('closed') }
   }
 }
 

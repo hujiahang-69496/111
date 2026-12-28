@@ -18,6 +18,7 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
   const [type,setType]=useState(o.title?.startsWith('核验法源')?'法律研究':'证据收集')
   const [urgent,priority]=useState(false)
   const [err,error]=useState('')
+  const [saving,setSaving]=useState(false)
   const c=caseOf(data,caseId)
   const draft=o.draft||compact
   const save=()=>{
@@ -25,6 +26,8 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
     if(!title.trim()||!description.trim()||!standard.trim()||!due)return error('请填写任务名称、目的、截止时间和完成标准。')
     if(o.draft&&(!data.agent||!data.drafts))return error('智能体草稿权限已关闭。')
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       const ownerIndex=c.members.indexOf(owner)
       const ownerId=c.memberIds?.[ownerIndex] ?? data.currentUser?.id
       if(!ownerId)return error('无法确定任务负责人的服务端身份。')
@@ -33,6 +36,7 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/tasks`,{method:'POST',body:{title:title.trim(),type,owner_id:ownerId,due_at:new Date(due).toISOString(),reason:description.trim(),deliverable_standard:standard.trim(),priority:urgent?'URGENT':'NORMAL',source_ids:o.source?[o.source]:[],issue_id:o.issue}})
           await reload();back();toast(draft?'已保存任务草稿':'任务已分配给'+owner)
         }catch(error){toast(error instanceof Error?error.message:'任务创建失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -45,7 +49,7 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
     back()
     toast(draft?'已保存草稿，待律师确认':'任务已分配给'+owner)
   }
-  return <Dialog title={draft?'新建任务草稿':'新建任务'} subtitle={c&&o.caseId?c.title:'任务将在本地演示空间保存'} onSubmit={save} footer={<FormButtons submit={draft?'保存草稿':'确认分配'}/>}>
+  return <Dialog title={draft?'新建任务草稿':'新建任务'} subtitle={c&&o.caseId?c.title:'任务将在本地演示空间保存'} onSubmit={save} footer={<FormButtons submit={draft?'保存草稿':'确认分配'} loading={saving}/>}>
     <div className="form-grid">
       {!o.caseId&&<Field label="关联案件" required wide><CaseSelect required writable value={caseId} onChange={v=>{setCase(v);pick(me)}}/></Field>}
       <Field label="任务名称" required wide><input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="如 核对收款账户与转账凭证"/></Field>
@@ -73,6 +77,7 @@ export function TaskDetail({id}:{id:string}){
   const [owner,pick]=useState(t.owner)
   const [due,deadline]=useState(t.due)
   const [confirm,setConfirm]=useState(false)
+  const [saving,setSaving]=useState(false)
   const available=nextStates[t.status]
   const approve=t.status==='PENDING_REVIEW'||t.status==='PENDING_APPROVAL'
   const submit=(target:TaskState)=>{
@@ -80,11 +85,14 @@ export function TaskDetail({id}:{id:string}){
     if(!available.includes(target))return
     if((['PENDING_REVIEW','BLOCKED','CANCELLED','DRAFT'].includes(target)||approve&&target==='IN_PROGRESS')&&!remark.trim())return error(target==='PENDING_REVIEW'?'请填写本次交付成果。':'请填写处理意见或原因。')
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           await caseAxisApi.request(`/v1/tasks/${encodeURIComponent(id)}/transitions`,{method:'POST',ifMatch:t.version,body:{to:target,note:remark.trim()}})
           await reload();setConfirm(false);error('');write('');if(['COMPLETED','CANCELLED','PENDING_REVIEW'].includes(target))back();toast('任务状态已更新为“'+taskStates[target]+'”')
         }catch(error){toast(error instanceof Error?error.message:'任务状态更新失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -99,6 +107,8 @@ export function TaskDetail({id}:{id:string}){
   const assign=()=>{
     if(!remark.trim()||!c.members.includes(owner)||!due)return error('请核对负责人、期限并说明调整原因。')
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       const ownerIndex=c.members.indexOf(owner)
       const ownerId=c.memberIds?.[ownerIndex] ?? data.currentUser?.id
       if(!ownerId)return error('无法确定新负责人的服务端身份。')
@@ -107,6 +117,7 @@ export function TaskDetail({id}:{id:string}){
           await caseAxisApi.request(`/v1/tasks/${encodeURIComponent(id)}/assignment`,{method:'PATCH',ifMatch:t.version,body:{owner_id:ownerId}})
           await reload();setTransfer(false);write('');error('');toast('负责人和期限已更新')
         }catch(error){toast(error instanceof Error?error.message:'任务分配更新失败')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -120,9 +131,9 @@ export function TaskDetail({id}:{id:string}){
     setTransfer(false);write('');error('');toast('负责人和期限已更新')
   }
   const blocked=readonly(c)||approve&&compact
-  return <Dialog drawer title="任务详情" subtitle={<CaseLink id={t.caseId}/>} footer={blocked?<button className="btn" type="button" onClick={back}>关闭</button>:transfer?<><button className="btn" type="button" onClick={()=>setTransfer(false)}>取消调整</button><button className="btn primary" type="button" onClick={assign}>确认调整</button></>:confirm?<><button type="button" className="btn" onClick={()=>setConfirm(false)}>继续办理</button><button type="button" className="btn danger" onClick={()=>submit('CANCELLED')}>确认取消任务</button></>:<>
-    {available.slice(1).reverse().map(key=><button key={key} type="button" className={'btn '+(key==='CANCELLED'?'danger':'')} onClick={()=>submit(key)}>{verb(key,t.status)}</button>)}
-    <button className="btn primary" type="button" onClick={()=>submit(available[0])}>{verb(available[0],t.status)}</button></>}>
+  return <Dialog drawer title="任务详情" subtitle={<CaseLink id={t.caseId}/>} footer={blocked?<button className="btn" type="button" onClick={back}>关闭</button>:transfer?<><button className="btn" type="button" disabled={saving} onClick={()=>setTransfer(false)}>取消调整</button><button className={'btn primary'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={assign}>{saving?'处理中…':'确认调整'}</button></>:confirm?<><button type="button" className="btn" disabled={saving} onClick={()=>setConfirm(false)}>继续办理</button><button type="button" className={'btn danger'+(saving?' loading':'')} disabled={saving} aria-busy={saving} onClick={()=>submit('CANCELLED')}>{saving?'处理中…':'确认取消任务'}</button></>:<>
+    {available.slice(1).reverse().map(key=><button key={key} type="button" disabled={saving} className={'btn '+(key==='CANCELLED'?'danger':'')} onClick={()=>submit(key)}>{verb(key,t.status)}</button>)}
+    <button className={'btn primary'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={()=>submit(available[0])}>{saving?'处理中…':verb(available[0],t.status)}</button></>}>
     <div className="flow">
       <h2>{t.title}</h2><div className="row"><TaskBadge task={t}/><Badge>{t.type}</Badge>{t.urgent&&<Badge tone="red">紧急</Badge>}{activeTask(t)&&t.due<now&&<Badge tone="red">已逾期</Badge>}</div>
       <Dict rows={[['负责人',<span key="name" className="inline"><Avatar name={t.owner} size={23}/>{t.owner}</span>],['截止时间',t.due.replace('T',' ')],['任务目的',t.reason],['关联争点',t.issue||'尚未关联'],['完成标准',t.standard]]}/>

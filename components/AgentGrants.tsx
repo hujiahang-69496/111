@@ -19,6 +19,7 @@ export function AgentGrants() {
   const [sensitivity, setSensitivity] = useState('T2')
   const [sourceIds, setSourceIds] = useState<string[]>([])
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const current = caseOf(data, caseId)
   const files = current ? caseFiles(data, current) : []
 
@@ -36,6 +37,8 @@ export function AgentGrants() {
 
   const create = async () => {
     if (!caseId || !purpose.trim() || !sourceIds.length) return setError('请选择案件、授权材料并填写用途。')
+    if (saving) return
+    setSaving(true)
     try {
       await caseAxisApi.createAgentGrant(caseId, {
         agent_id: agentId.trim() || 'mock-agent', purpose: purpose.trim(), source_ids: sourceIds,
@@ -44,10 +47,14 @@ export function AgentGrants() {
       })
       await load(); setError(''); toast('已创建 Agent 授权')
     } catch (e) { setError(e instanceof Error ? e.message : '创建授权失败') }
+    finally { setSaving(false) }
   }
   const revoke = async (grantId: string) => {
+    if (saving) return
+    setSaving(true)
     try { await caseAxisApi.revokeAgentGrant(caseId, grantId); await load(); toast('已撤销 Agent 授权') }
     catch (e) { setError(e instanceof Error ? e.message : '撤销授权失败') }
+    finally { setSaving(false) }
   }
 
   if (!caseAxisApi.isLive()) return <div className="case-grid">
@@ -66,12 +73,12 @@ export function AgentGrants() {
         <h3>允许读取的材料</h3>
         {files.map(file=><label key={file.id} className="check-line"><input type="checkbox" checked={sourceIds.includes(file.id)} onChange={e=>setSourceIds(e.target.checked?[...sourceIds,file.id]:sourceIds.filter(id=>id!==file.id))}/>{file.name} · V{file.version}</label>)}
         {!files.length&&<Empty title="当前案件没有可授权材料" desc="请先审核并通过材料安全检查。"/>}
-        <div className="actions"><button type="button" className="btn primary" onClick={()=>void create()} disabled={!current||readonly(current)}><Plus size={15}/>创建授权</button></div>
+        <div className="actions"><button type="button" className={'btn primary'+(saving?' loading':'')} onClick={()=>void create()} disabled={!current||readonly(current)||saving} aria-busy={saving}><Plus size={15}/>{saving?'处理中…':'创建授权'}</button></div>
         <ErrorLine>{error}</ErrorLine>
       </div>
     </Block>
     <Block title="现有授权" tools={<button type="button" className="icon-btn" title="刷新" onClick={()=>void load()}><RotateCcw size={15}/></button>}>
-      <div className="panel-body flow">{loading&&<Notice>正在加载授权列表…</Notice>}{items.map(item=><div className="record" key={String(item.grant_id)}><span className="record-main"><Bot size={17}/><strong>{String(item.agent_id)}</strong></span><span><Badge tone={String(item.status)==='ACTIVE'?'green':'gray'}>{String(item.status)}</Badge></span><span>{String(item.purpose)}</span><span>{String(item.used_tokens ?? 0)} / {String(item.max_tokens ?? '∞')} tokens</span><span>{String(item.expires_at ?? '').slice(0,16).replace('T',' ')}</span>{String(item.status)==='ACTIVE'&&<button type="button" className="icon-btn" title="撤销" onClick={()=>void revoke(String(item.grant_id))}><X size={15}/></button>}</div>)}{!items.length&&!loading&&<Empty title="暂无授权" desc="创建授权后，挖掘弹层可以选择指定 grant。"/>}</div>
+      <div className="panel-body flow">{loading&&<Notice>正在加载授权列表…</Notice>}{items.map(item=><div className="record" key={String(item.grant_id)}><span className="record-main"><Bot size={17}/><strong>{String(item.agent_id)}</strong></span><span><Badge tone={String(item.status)==='ACTIVE'?'green':'gray'}>{String(item.status)}</Badge></span><span>{String(item.purpose)}</span><span>{String(item.used_tokens ?? 0)} / {String(item.max_tokens ?? '∞')} tokens</span><span>{String(item.expires_at ?? '').slice(0,16).replace('T',' ')}</span>{String(item.status)==='ACTIVE'&&<button type="button" className="icon-btn" title="撤销" disabled={saving} onClick={()=>void revoke(String(item.grant_id))}><X size={15}/></button>}</div>)}{!items.length&&!loading&&<Empty title="暂无授权" desc="创建授权后，挖掘弹层可以选择指定 grant。"/>}</div>
     </Block>
   </div>
 }

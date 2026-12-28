@@ -1,6 +1,6 @@
 'use client'
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type FormEvent, type ComponentProps } from 'react'
-import { Check, ChevronDown, ChevronRight, CircleHelp, FileSearch, Inbox, Search, X, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, CircleHelp, FileSearch, Inbox, LoaderCircle, Search, X, type LucideIcon } from 'lucide-react'
 import { caseOf, people, readonly, type Route, type Store, type Modal, type Practice, type Tone } from '../lib/model'
 
 export type Desk = {
@@ -121,9 +121,9 @@ export function Dialog({title,subtitle,children,footer,wide=false,onSubmit,drawe
     </form>
   </dialog>
 }
-export function FormButtons({submit='保存',disabled=false,cancel='取消',children}:{submit?:string;disabled?:boolean;cancel?:string;children?:ReactNode}) {
+export function FormButtons({submit='保存',disabled=false,loading=false,cancel='取消',children}:{submit?:string;disabled?:boolean;loading?:boolean;cancel?:string;children?:ReactNode}) {
   const {back}=useDesk()
-  return <>{children}<button className="btn" type="button" onClick={back}>{cancel}</button><button className="btn primary" type="submit" disabled={disabled}>{submit}</button></>
+  return <>{children}<button className="btn" type="button" onClick={back} disabled={loading}>{cancel}</button><button className={'btn primary'+(loading?' loading':'')} type="submit" disabled={disabled||loading} aria-busy={loading}>{loading&&<LoaderCircle size={15} className="spin"/>}{loading?'处理中…':submit}</button></>
 }
 export function Switch({value,onChange,label,disabled=false}:{value:boolean;onChange:(v:boolean)=>void;label:string;disabled?:boolean}) {
   return <button className="switch" type="button" role="switch" aria-checked={value} aria-label={label} disabled={disabled} onClick={()=>onChange(!value)}><i>{value&&<Check size={10}/>}</i></button>

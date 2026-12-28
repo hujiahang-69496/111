@@ -56,7 +56,7 @@ export const positionConfirmationSchema = z.object({
 export const createUploadSchema = z.object({
   filename: z.string().trim().min(1).max(255),
   bytes: z.number().int().positive().max(100 * 1024 * 1024),
-  source_type: z.enum(['PDF_TEXT', 'DOCX', 'TXT', 'IMAGE', 'OTHER']).default('OTHER'),
+  source_type: z.enum(['PDF_TEXT', 'DOCX', 'TXT', 'IMAGE', 'AUDIO', 'VIDEO', 'OTHER']).default('OTHER'),
   category: z.string().max(100).optional(),
   carrier: z.string().max(100).optional(),
   sensitivity: z.enum(['T1', 'T2', 'T3', 'T4']).default('T2'),

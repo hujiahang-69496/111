@@ -57,7 +57,7 @@ test('client evidence package cannot expose internal analysis', async t => {
   assert.equal(externalBody.entries.strategies.length, 0)
   assert.equal(externalBody.entries.documents.length, 0)
   assert.equal(externalBody.entries.sources[0].original_included, false)
-  assert.equal(externalBody.manifest.redaction_policy, 'EXTERNAL_V1_T2_PLUS_RULE_REDACTION')
+  assert.equal(externalBody.manifest.redaction_policy, 'EXTERNAL_V2_ALL_SENSITIVITIES_RULE_REDACTION')
   assert.match(externalBody.entries.sources[0].quote, /已脱敏/)
   assert.ok(externalBody.entries.facts.every((fact: { review: string }) => fact.review === 'LAWYER_ACCEPTED'))
   assert.ok(externalBody.entries.facts.every((fact: { source_ids: string[] }) => fact.source_ids.every(sourceId => sourceId === 'e1')))
@@ -66,6 +66,41 @@ test('client evidence package cannot expose internal analysis', async t => {
   const blocked = await app.inject({ method: 'POST', url: '/v1/cases/c1/evidence-packages/preview', headers: { authorization: `Bearer ${clientToken}` }, payload: { purpose: 'CLIENT_SHARE' } })
   assert.equal(blocked.statusCode, 200)
   assert.equal(JSON.parse(blocked.body).entries.sources.length, 1)
+})
+
+test('lawyer external share excludes internal analysis, redacts all sensitivities, and never includes originals', async t => {
+  const { app, store } = await buildApp({ jwtSecret: 'test-secret', corsOrigin: [] })
+  await app.ready()
+  t.after(() => app.close())
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'chen@example.local', password: 'demo-password' } })
+  const token = JSON.parse(login.body).access_token as string
+  const source = store.sources.get('e1')!
+  source.sensitivity = 'T1'
+  source.quote = '张明远身份证号 110101199001011234，手机号 13812345678，银行卡 6222021234567890123，金额 ¥500,000.00 元。'
+  source.originalFilename = '张明远银行卡_500000.pdf'
+  source.externalShareDisabled = false
+
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/cases/c1/evidence-packages/preview',
+    headers: { authorization: `Bearer ${token}` },
+    payload: { purpose: 'CLIENT_SHARE', source_ids: ['e1'], include_originals: true },
+  })
+  assert.equal(response.statusCode, 200)
+  const body = JSON.parse(response.body)
+  assert.deepEqual(body.entries.issues, [])
+  assert.deepEqual(body.entries.risks, [])
+  assert.deepEqual(body.entries.findings, [])
+  assert.deepEqual(body.entries.legal_reviews, [])
+  assert.deepEqual(body.entries.strategies, [])
+  assert.deepEqual(body.entries.documents, [])
+  assert.equal(body.entries.sources[0].original_included, false)
+  assert.equal(body.entries.sources[0].filename, '[已脱敏].pdf')
+  assert.equal(body.entries.sources[0].quote.includes('110101199001011234'), false)
+  assert.equal(body.entries.sources[0].quote.includes('13812345678'), false)
+  assert.equal(body.entries.sources[0].quote.includes('6222021234567890123'), false)
+  assert.equal(body.entries.sources[0].quote.includes('500,000'), false)
+  assert.ok(body.warnings.includes('外发证据包始终不包含原件'))
 })
 
 test('external package rejects a source that has not been explicitly enabled', async t => {

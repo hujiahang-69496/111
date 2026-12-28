@@ -150,7 +150,7 @@ export class PgStore extends MemoryStore {
       })
       for (const r of sources) this.sources.set(str(r.id)!, {
         id: str(r.id)!, tenantId: str(r.tenant_id)!, caseId: str(r.case_id)!, originalFilename: str(r.original_filename)!,
-        sha256: str(r.sha256), bytes: Number(r.bytes), sourceType: str(r.source_type)!, submitterId: str(r.submitter_id)!,
+        sha256: str(r.sha256), bytes: Number(r.bytes), sourceType: str(r.source_type)! as SourceRecord['sourceType'], submitterId: str(r.submitter_id)!,
         category: str(r.category), formedAt: str(r.formed_at), carrier: str(r.carrier), locatorSummary: str(r.locator_summary),
         quote: str(r.quote), parseStatus: r.parse_status as SourceRecord['parseStatus'], reviewStatus: r.review_status as SourceRecord['reviewStatus'],
         securityStatus: r.security_status as SourceRecord['securityStatus'], version: Number(r.version),

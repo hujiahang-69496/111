@@ -119,7 +119,7 @@ export interface SourceRecord {
   originalFilename: string
   sha256?: string
   bytes: number
-  sourceType: string
+  sourceType: 'TXT' | 'PDF_TEXT' | 'DOCX' | 'IMAGE' | 'AUDIO' | 'VIDEO' | 'OTHER'
   submitterId: string
   category?: string
   formedAt?: string

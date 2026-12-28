@@ -186,6 +186,21 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/CaseId' }
         - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, bytes]
+              properties:
+                filename: { type: string, maxLength: 255 }
+                bytes: { type: integer, minimum: 1, maximum: 104857600 }
+                source_type: { type: string, enum: [TXT, PDF_TEXT, DOCX, IMAGE, AUDIO, VIDEO, OTHER], default: OTHER }
+                category: { type: string }
+                carrier: { type: string }
+                sensitivity: { type: string, enum: [T1, T2, T3, T4], default: T2 }
+                formed_at: { type: string, format: date-time }
       responses: { '201': { description: 上传会话已创建 } }
   /v1/uploads/{uploadId}/parts/{partNo}:
     put:
@@ -470,7 +485,7 @@ paths:
               properties:
                 purpose: { type: string, enum: [INTERNAL_REVIEW, CLIENT_SHARE, COURT_SUBMISSION], default: INTERNAL_REVIEW }
                 source_ids: { type: array, items: { type: string }, maxItems: 200 }
-                include_originals: { type: boolean, default: false }
+                include_originals: { type: boolean, default: false, description: 外发用途始终不包含原件 }
       responses:
         '200': { description: 当前快照的证据包预览、清单和文件哈希 }
         '409': { description: 材料未审核、快照不满足或受限材料不能进入证据包 }

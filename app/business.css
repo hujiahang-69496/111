@@ -12,7 +12,7 @@
 .notice>svg { margin-top:3px }
 .notice .text-link { display:inline-flex; vertical-align:middle }
 .toolbar { padding:17px 20px; min-height:68px; gap:12px; flex-wrap:wrap }
-.toolbar.refine { background:#fbfcfe; padding-top:12px; padding-bottom:12px; border-top:1px solid var(--line) }
+.toolbar.refine { background:var(--surface-muted); padding-top:12px; padding-bottom:12px; border-top:1px solid var(--line) }
 .segmented { display:inline-flex; gap:3px; padding:3px; align-items:center; border:1px solid #e7ecf4; background:#f0f3f8; border-radius:9px; max-width:100%; width:fit-content; flex-wrap:wrap }
 .segmented button { display:inline-flex; padding:6px 13px; gap:7px; font-size:13px; color:#5c6e86; align-items:center; border-radius:6px; white-space:nowrap; line-height:1.45 }
 .segmented button:hover { color:#244f8a }
@@ -50,7 +50,7 @@
 .dict { display:flex; flex-direction:column; gap:15px; font-size:13.5px }
 .dict>div { display:grid; grid-template-columns:minmax(68px,auto) minmax(0,1fr); gap:16px }
 .dict dt { color:var(--muted) }
-.dict dd { line-height:1.72; color:#253953; white-space:pre-wrap }
+.dict dd { line-height:1.72; color:var(--text); white-space:pre-wrap }
 .dict dd .inline { gap:7px }
 .switch-row { padding:10px 0 17px; border-bottom:1px solid var(--line) }
 .switch { flex:none; background:#b6c1d1; padding:3px; border-radius:15px; width:42px; height:24px; color:var(--blue) }
@@ -64,8 +64,8 @@
 .case-meta { display:flex; align-items:center; gap:11px; font-size:13px; color:#687993; flex-wrap:wrap }
 .case-meta i { display:block; width:1px; height:12px; background:#dce4ef }
 .compact-nav { display:none }
-.prose { font-size:14px; color:#344861; line-height:1.95; white-space:pre-line }
-.citation { font-size:12.5px; line-height:1.55; align-items:center; gap:5px; text-align:left; color:#315d97; background:#edf4fd; border-radius:6px; padding:5px 8px; word-break:break-word; flex:0 1 auto; max-width:100% }
+.prose { font-size:14px; color:var(--text); line-height:1.95; white-space:pre-line }
+.citation { font-size:12.5px; line-height:1.55; align-items:center; gap:5px; text-align:left; color:var(--blue); background:var(--accent-soft); border-radius:6px; padding:5px 8px; word-break:break-word; flex:0 1 auto; max-width:100% }
 .citation:hover { background:#deecfc; color:#1a457e }
 .flow>.citation { align-self:flex-start }
 .refs { gap:7px }

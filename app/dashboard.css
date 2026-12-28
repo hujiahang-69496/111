@@ -1,8 +1,8 @@
 .welcome { display:flex; position:relative; isolation:isolate; overflow:hidden; border-radius:14px; min-height:178px; align-items:center; background:linear-gradient(105deg,#f1f6fc 0%,#eaf2fb 57%,#e4eefb 100%); border:1px solid #dfe9f6 }
 .court { position:absolute; right:0; top:0; height:100%; width:auto; z-index:-1; pointer-events:none }
 .welcome-copy { padding:22px 28px }
-.welcome h1 { font:700 28px/1.42 var(--serif); letter-spacing:.035em; color:#162e50 }
-.welcome-sub { margin:7px 0 20px; color:#516681; font-size:13.5px; gap:7px }
+.welcome h1 { font:700 28px/1.42 var(--serif); letter-spacing:.035em; color:var(--ink) }
+.welcome-sub { margin:7px 0 20px; color:var(--text); font-size:13.5px; gap:7px }
 .welcome-sub .weekday { margin-left:10px }
 .welcome-sub i { height:12px; width:1px; background:#c3cfe0; margin:0 6px }
 .welcome-sub b { color:var(--brand); font-weight:600 }
@@ -18,9 +18,9 @@
 .metric-icon.red { color:#df5d57 }
 .metric-arrow { position:absolute; top:17px; right:16px; color:#acb8c9 }
 .metric:hover .metric-arrow { color:var(--blue) }
-.metric-body { display:flex; flex-direction:column; color:#50637d; gap:4px; min-width:0; white-space:nowrap; font-weight:500 }
+.metric-body { display:flex; flex-direction:column; color:var(--text); gap:4px; min-width:0; white-space:nowrap; font-weight:500 }
 .metric-n { display:flex; align-items:baseline; gap:12px }
-.metric-n strong { color:#132944; font:600 30px/1.18 "Segoe UI",Arial,sans-serif; letter-spacing:-.03em }
+.metric-n strong { color:var(--ink); font:600 30px/1.18 "Segoe UI",Arial,sans-serif; letter-spacing:-.03em }
 .metric-n small { color:var(--muted); font-size:12px; font-weight:400 }
 .dashboard-grid { display:grid; grid-template-columns:minmax(0,1.72fr) minmax(346px,1fr); gap:var(--gap); align-items:start }
 .dashboard-grid .block-head { min-height:60px }
@@ -35,7 +35,7 @@
 .list-row:hover .row-text>strong,.list-row:hover .title-line strong { color:var(--blue) }
 .list-row:last-child { border-radius:0 0 var(--round) var(--round) }
 .row-text { min-width:0; flex:1; display:flex; flex-direction:column; gap:4px; font-size:14px; line-height:1.5; text-align:left }
-.row-text strong { font-weight:500; color:#243650 }
+.row-text strong { font-weight:500; color:var(--ink) }
 .title-line { min-width:0; gap:9px }
 .title-line .badge { font-size:11px; padding:1px 6px; border-radius:4px }
 .secondary { gap:6px; font-size:12px; color:#748399; min-width:0 }

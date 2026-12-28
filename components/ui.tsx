@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { Check, ChevronDown, ChevronRight, CircleHelp, FileSearch, Inbox, LoaderCircle, Search, X, type LucideIcon } from 'lucide-react'
 import { caseOf, people, readonly, type Route, type Store, type Modal, type Practice, type Tone } from '../lib/model'
 
+export type ToastTone = 'success' | 'warn' | 'error'
 export type Desk = {
   data:Store
   today:string
@@ -14,12 +15,13 @@ export type Desk = {
   back:()=>void
   dismiss:()=>void
   replace:(m:Modal)=>void
-  toast:(text:string)=>void
+  toast:(text:string,tone?:ToastTone)=>void
   update:(fn:(s:Store)=>void)=>void
   edit:(c:Practice,fn:(s:Store,c:Practice)=>void,allowClosed?:boolean)=>boolean
   reset:()=>void
   reload:()=>Promise<void>
   compact:boolean
+  live:boolean
 }
 export const Context = createContext<Desk|null>(null)
 export function useDesk(){
@@ -37,6 +39,22 @@ export function useSmall(query:string) {
     return ()=>media.removeEventListener('change',sync)
   },[query])
   return value
+}
+export function useSessionState<T>(key:string, initial:T):[T,(value:T|((previous:T)=>T))=>void] {
+  const [value,setValue]=useState(initial)
+  const [hydrated,setHydrated]=useState(false)
+  useEffect(()=>{
+    try {
+      const saved=sessionStorage.getItem(key)
+      if(saved!==null)setValue(JSON.parse(saved) as T)
+    } catch { /* storage is optional for the UI */ }
+    setHydrated(true)
+  },[key])
+  useEffect(()=>{
+    if(!hydrated)return
+    try { sessionStorage.setItem(key,JSON.stringify(value)) } catch { /* storage is optional for the UI */ }
+  },[key,value,hydrated])
+  return [value,setValue]
 }
 export function Avatar({name,size=34}:{name:string;size?:number}){
   const info=people.find(p=>p.name===name)
@@ -104,12 +122,39 @@ export function Dialog({title,subtitle,children,footer,wide=false,onSubmit,drawe
   const id=useId()
   useEffect(()=>{
     const el=ref.current!
+    const previous=document.activeElement as HTMLElement|null
     el.showModal()
-    const input=el.querySelector<HTMLElement>('[autofocus],input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),[data-focus]')
+    el.setAttribute('role','dialog')
+    el.setAttribute('aria-modal','true')
+    const mainWrap=document.querySelector<HTMLElement>('.main-wrap')
+    if(mainWrap&&!mainWrap.hasAttribute('inert')){
+      mainWrap.setAttribute('inert','')
+      mainWrap.dataset.dialogInert='true'
+    }
+    const focusable=()=>Array.from(el.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])')).filter(node=>node.offsetParent!==null)
+    const input=el.querySelector<HTMLElement>('[autofocus],input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),[data-focus]')||focusable()[0]
     input?.focus({preventScroll:true})
-    return ()=>el.close()
+    const trap=(event:KeyboardEvent)=>{
+      if(event.key!=='Tab')return
+      const items=focusable()
+      if(!items.length)return
+      const first=items[0]
+      const last=items[items.length-1]
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+    }
+    el.addEventListener('keydown',trap)
+    return ()=>{
+      el.removeEventListener('keydown',trap)
+      if(el.open)el.close()
+      if(!document.querySelector('dialog[open]')&&mainWrap?.dataset.dialogInert==='true'){
+        mainWrap.removeAttribute('inert')
+        delete mainWrap.dataset.dialogInert
+      }
+      previous?.focus?.({preventScroll:true})
+    }
   },[])
-  return <dialog aria-labelledby={id} className={'dialog '+(wide?'wide ':'')+(drawer?'drawer ':'')+className} ref={ref} onCancel={e=>{e.preventDefault();close()}} onMouseDown={e=>{
+  return <dialog role="dialog" aria-modal="true" aria-labelledby={id} className={'dialog '+(wide?'wide ':'')+(drawer?'drawer ':'')+className} ref={ref} onCancel={e=>{e.preventDefault();close()}} onMouseDown={e=>{
     if(e.currentTarget!==e.target)return
     const rect=e.currentTarget.getBoundingClientRect()
     if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close()

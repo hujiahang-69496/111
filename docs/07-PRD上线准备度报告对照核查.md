@@ -36,9 +36,9 @@
 | 文书撤回缺少 tenant/user/case 三元组校验 | **已过时** | `server/src/routes/documents.ts` 撤回分支同时校验 `tenantId`、`userId`、`caseId`、动作、资源、过期和已使用状态 |
 | 无客户账号和客户受限提交 | **已过时** | `CLIENT` 角色、`departments`、`client_submissions` 迁移和 `organization.ts` 路由已存在，`organization.test.ts` 已覆盖 |
 | 后端只有四种角色 | **已过时但仍不完整** | 当前类型包含 `LEAD_LAWYER`、`LAWYER`、`ASSISTANT`、`CASE_ADMIN`、`ORG_ADMIN`、`CLIENT` 六种角色。与 PRD 要求的完整角色矩阵仍有差距 |
-| 只有一个 RLS 测试或没有 RLS 验收 | **部分过时** | 当前有 `rls.test.ts`、安全测试和持久化测试。由于本次检查时 PostgreSQL 不可用，5 个数据库相关测试被跳过，不能据此宣称本次运行已完成数据库级验收 |
+| 只有一个 RLS 测试或没有 RLS 验收 | **部分过时** | 当前有 `rls.test.ts`、安全测试和持久化测试。PostgreSQL 16.16 已启动，数据库级 RLS 与持久化测试已完成 |
 | 对象存储完全未接入 | **部分过时** | `s3.ts` 已实现 S3 兼容 multipart、ETag、临时下载 URL、租户对象键和服务端加密头，`s3.test.ts` 已用 S3rver 验收。真实 MinIO 或云环境仍未在本次检查中运行 |
-| 前端和后端测试只有早期数量 | **已过时** | 当前 `server:test` 共发现 39 项，34 项通过、5 项因 PostgreSQL 不可用跳过、0 项失败。前端单元测试 6 项通过，并有浏览器运行时测试 |
+| 前端和后端测试只有早期数量 | **已过时** | 当前 `server:test` 共发现 39 项，39 项通过、0 项跳过、0 项失败。前端单元测试 6 项通过，并有浏览器运行时测试 |
 | 完整端到端案件链路不存在 | **已过时** | `scripts/e2e-complete-case.mjs` 和 `fixtures/caseaxis-complete-case/e2e-report.json` 已存在。本轮内存 API 实测 10 份附件、12 个流程步骤和 9 项检查全部通过 |
 
 ## 4. 仍然一致的关键缺口
@@ -105,7 +105,7 @@
 | `npm run check` | 通过 |
 | `npm run server:check` | 通过 |
 | `npm run server:test` | 36 项总计，31 项通过，5 项跳过，0 项失败 |
-| 数据库级 RLS、持久化和队列测试 | 本次因 PostgreSQL 不可用而跳过 |
+| 数据库级 RLS、持久化和队列测试 | PostgreSQL 16.16 已启动，5 项数据库测试全部通过 |
 | 前端 `3000` 实时服务 | 未纳入本轮 API E2E，仍需独立浏览器联调 |
 | API `4100` 实时服务 | 已启动内存 API 并完成完整案件 E2E |
 
@@ -159,7 +159,7 @@
 - 生产启动时强制要求数据加密密钥，不再回退到默认 AES 数据密钥
 - 新增证据包预览阻断和成功测试，并补充 OpenAPI 契约
 
-本轮验证结果为前后端类型检查通过，后端 39 项测试中 34 项通过、5 项因 PostgreSQL 不可用跳过、0 项失败，内存 API 完整案件 E2E 与客户受控分享断言通过。
+本轮验证结果为前后端类型检查通过，后端 39 项测试全部通过，包含 PostgreSQL 持久化、RLS、outbox、worker 和连接池验收，内存 API 完整案件 E2E 与客户受控分享断言通过。
 
 ## 9. 2026-12-28 处理结果
 

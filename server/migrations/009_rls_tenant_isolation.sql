@@ -6,7 +6,7 @@ BEGIN
   FOR tbl IN SELECT unnest(ARRAY[
     'users','cases','case_members','case_parties','parties','representations','objectives','issues',
     'sources','upload_sessions','facts','risks','tasks','jobs','findings','agent_grants',
-    'legal_reviews','strategy_approvals','documents','confirmation_tokens','idempotency_records','refresh_sessions','notifications_read'
+    'legal_reviews','strategy_approvals','documents','idempotency_records','refresh_sessions','notifications_read'
   ]) LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', tbl);

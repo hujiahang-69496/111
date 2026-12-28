@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { ArrowUpRight, BellRing, BriefcaseBusiness, CalendarDays, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardCheck, Clock3, FileCheck2, FileClock, Folder, ListChecks, MapPin, Plus, RotateCcw, ShieldAlert, SquarePlus, TriangleAlert, Upload, type LucideIcon } from 'lucide-react'
 import { activeTask, byDue, caseOf, dayName, dayOf, fullDate, inCase, me, myWork, offset, pad, reviews, riskList, tabs, toCase, whenText, type Appointment, type Risk, type Task, type Tone } from '../lib/model'
-import { Avatar, Badge, Block, Empty, IconButton, More, Select, useDesk } from './ui'
+import { Avatar, Badge, Block, Empty, IconButton, More, Select, useDesk, useSessionState } from './ui'
 import { Court } from './Court'
 
 export function Dashboard() {
-  const {today,now,data,navigate,open}=useDesk()
+  const {today,now,data,navigate,open,live}=useDesk()
   const [tab,setTab]=useState<'tasks'|'reviews'>('tasks')
   const work=myWork(data)
   const waiting=reviews(data)
@@ -20,7 +20,7 @@ export function Dashboard() {
     <section className="welcome">
       <Court/>
       <div className="welcome-copy">
-        <h1>{greeting}，陈律师</h1>
+        <h1>{greeting}，{data.currentUser?.name ? data.currentUser.name.replace(/（.*?）$/,'') : live ? '律师' : '陈律师'}</h1>
         <div className="welcome-sub"><CalendarDays size={15}/><span>{fullDate(today)}<span className="weekday">星期{dayName(today)}</span></span><i/><span>今日有 <b>{urgent.length}</b> 项待办，<b>{data.calendar.filter(e=>e.time.startsWith(today)).length}</b> 项日程</span></div>
         <div className="actions">
           <button className="btn primary" onClick={()=>open({type:'newCase'})}><Plus size={17}/>新建案件</button>
@@ -114,8 +114,8 @@ export function ActivityFeed({caseId,limit}:{caseId?:string;limit?:number}){
 export const colors:Record<string,Tone>={开庭:'blue',会面:'teal',会议:'gold',期限:'red',其他:'purple'}
 export function Calendar(){
   const {today,data,open}=useDesk()
-  const [day,setDay]=useState(today)
-  const [month,setMonth]=useState(false)
+  const [day,setDay]=useSessionState('caseaxis.ui.calendar.day',today)
+  const [month,setMonth]=useSessionState('caseaxis.ui.calendar.month',false)
   const start=month?day.slice(0,8)+'01':day
   const monday=offset(start,-((new Date(start+'T12:00').getDay()+6)%7))
   const selected=new Date(day+'T12:00')

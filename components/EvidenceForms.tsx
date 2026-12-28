@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, Check, ChevronRight, CircleCheck, ClipboardCheck, FileSearch, FileText, FileUp, Folder, ListPlus, Plus, ScanSearch, Shield, Sparkles, UploadCloud, X } from 'lucide-react'
+import { ArrowDownToLine, Check, ChevronRight, CircleCheck, ClipboardCheck, FileSearch, FileText, FileUp, Folder, ListPlus, LoaderCircle, Plus, ScanSearch, Shield, Sparkles, UploadCloud, X } from 'lucide-react'
 import { addEvent, canUseSource, caseFiles, caseOf, changeSource, dayOf, factLabels, fullDate, inCase, me, miningBlock, readonly, stamp, supportLabels, toCase, uid, type Evidence, type Fact, type Practice, type Review } from '../lib/model'
 import { categoryTones, findings, sampleIntact } from '../lib/analysis'
 import { caseAxisApi } from '../lib/api'
@@ -98,7 +98,7 @@ export function Source({id}:{id:string}){
             await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/sources/${encodeURIComponent(id)}/review`,{method:'POST',ifMatch:f.version,body:{decision:reject?'REJECTED':target,reason:reason.trim()||'完成材料审核'}})
             await reload();back();toast(reject?'已记录退回原因':'已完成材料审核')
           }
-        }catch(error){toast(error instanceof Error?error.message:'材料操作失败')}
+        }catch(error){toast(error instanceof Error?error.message:'材料操作失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -174,14 +174,18 @@ export function NewFact({c}:{c:Practice}) {
   const [source,pick]=useState('')
   const [opposite,oppose]=useState('')
   const [note,write]=useState('')
+  const [saving,setSaving]=useState(false)
   const save=()=>{
     if(!title.trim()||!source||!when||!canUseSource(data,c.id,source)||opposite===source||opposite&&!canUseSource(data,c.id,opposite))return
     if(caseAxisApi.isLive()){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/facts`,{method:'POST',body:{title:title.trim(),when,note:note.trim()||'待律师核实',source_ids:[source],contrary_source_ids:opposite?[opposite]:[]}})
           await reload();back();toast('已登记事实，待律师审核')
-        }catch(error){toast(error instanceof Error?error.message:'事实登记失败')}
+        }catch(error){toast(error instanceof Error?error.message:'事实登记失败','error')}
+        finally{setSaving(false)}
       })()
       return
     }
@@ -190,7 +194,7 @@ export function NewFact({c}:{c:Practice}) {
       addEvent(s,r,'facts','登记待核事实 · '+title)
     })){back();toast('已登记事实，待律师审核')}
   }
-  return <Dialog title="登记事实命题" subtitle={c.title} onSubmit={save} footer={<FormButtons submit="提交审核" disabled={!source||!when||!title.trim()}/>}>
+  return <Dialog title="登记事实命题" subtitle={c.title} onSubmit={save} footer={<FormButtons submit="提交审核" disabled={!source||!when||!title.trim()} loading={saving}/>}>
     {files.length?<div className="flow">
       <Notice>一条记录只描述一项可核实的事件。仅登记明确日期，原始表述保留在来源中。</Notice>
       <Field label="事实命题" required><input value={title} maxLength={150} onChange={e=>set(e.target.value)} placeholder="如 对方在聊天中提到已归还款项"/></Field>
@@ -225,7 +229,7 @@ export function FactDetail({id}:{id:string}){
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/facts/${encodeURIComponent(id)}/review`,{method:'POST',ifMatch:f.version,body:{decision:review==='LAWYER_ACCEPTED'?'LAWYER_ACCEPTED':review,support_status:support==='PARTIAL'?'PARTIALLY_SUPPORTED':support==='NEEDS_MORE'?'NEEDS_MORE_EVIDENCE':support,note:note.trim()}})
           await reload();back();toast('已记录事实复核意见')
-        }catch(error){toast(error instanceof Error?error.message:'事实复核失败')}
+        }catch(error){toast(error instanceof Error?error.message:'事实复核失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -287,7 +291,7 @@ export function MiningConfig({c}:{c:Practice}){
           await caseAxisApi.pollJob(started.status_url)
           await reload()
           back();toast('已提交后端挖掘任务，结果已刷新')
-        }catch(error){toast(error instanceof Error?error.message:'挖掘任务提交失败')}
+        }catch(error){toast(error instanceof Error?error.message:'挖掘任务提交失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -320,16 +324,20 @@ export function FindingDetail({c,index}:{c:Practice;index:number}){
   const {data,open,edit,toast,back,reload}=useDesk()
   const [note,write]=useState('')
   const [err,error]=useState('')
+  const [saving,setSaving]=useState(false)
   const f=findings(data,c)[index]
   const decide=(accepted:boolean)=>{
     if(!note.trim())return error('请填写处置理由。')
     const findingId = f?.id
     if(caseAxisApi.isLive() && findingId){
+      if(saving)return
+      setSaving(true)
       void (async()=>{
         try {
           await caseAxisApi.disposeFinding(c.id, findingId, accepted?'ADOPTED':'DEFERRED', note.trim())
           await reload(); back(); toast(accepted?'已采纳后端线索':'已暂缓后端线索')
         } catch (e) { error(e instanceof Error ? e.message : '线索处置失败') }
+        finally { setSaving(false) }
       })()
       return
     }
@@ -342,9 +350,9 @@ export function FindingDetail({c,index}:{c:Practice;index:number}){
   if(!f)return <Dialog title="线索待重核"><Notice tone="gold">输入已变化，请在当前快照重新挖掘。</Notice></Dialog>
   const draft=data.drafts&&data.agent
   return <Dialog title="核查线索" drawer subtitle={c.title} footer={readonly(c)?<button className="btn" type="button" onClick={back}>返回</button>:<>
-    <button className="btn" type="button" onClick={()=>decide(false)}>暂不采纳</button>
-    <button className="btn" type="button" onClick={()=>decide(true)}>采纳线索</button>
-    <button className="btn primary" type="button" onClick={()=>open({type:'newTask',title:f.next,reason:f.reason,caseId:c.id,source:f.refs[0],issue:f.issue,draft})}>{draft?'转补证草稿':'手动建任务'}</button>
+    <button className={'btn'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={()=>decide(false)}>{saving?'处理中…':'暂不采纳'}</button>
+    <button className={'btn'+(saving?' loading':'')} type="button" disabled={saving} aria-busy={saving} onClick={()=>decide(true)}>{saving?'处理中…':'采纳线索'}</button>
+    <button className="btn primary" type="button" disabled={saving} onClick={()=>open({type:'newTask',title:f.next,reason:f.reason,caseId:c.id,source:f.refs[0],issue:f.issue,draft})}>{draft?'转补证草稿':'手动建任务'}</button>
   </>}>
     <div className="flow"><Badge tone={categoryTones[f.category]}>{f.category}</Badge><h2>{f.title}</h2>
       <Dict rows={[['关联争点',f.issue],['核查理由',f.reason],['其他解释',f.alternative],['建议行动',f.next]]}/>
@@ -359,6 +367,7 @@ export function FindingDetail({c,index}:{c:Practice;index:number}){
 export function Document({c}:{c:Practice}){
   const {data,back,open,toast}=useDesk()
   const [kind,pick]=useState('evidence')
+  const [saving,setSaving]=useState(false)
   const files=inCase(data.files,c.id)
   const list=files.map(f=>{
     const missing=[f.status!=='APPROVED'?'未通过审核':'',!f.locator?'缺定位':'',!f.quote?'缺原文':'',/待核|复印|扫描/.test(f.carrier)?'载体待核':''].filter(Boolean)
@@ -367,22 +376,25 @@ export function Document({c}:{c:Practice}){
   const items=kind==='evidence'?list:list.filter(f=>f.missing.length)
   const title=kind==='evidence'?'证据目录':'补证清单'
   const download=async()=>{
+    if(saving)return
+    setSaving(true)
     const lines=['【内部演示草稿 · 禁止对外提交】',title,c.title,c.serial+' / S'+c.snapshot,'生成于 '+stamp().replace('T',' '),'',
       ...items.map((f,i)=>(i+1)+'. '+f.name+'\n'+f.text+'\n'+(f.missing.join('、')||'内部信息已核，正式核验待接入'))]
-    if(caseAxisApi.isLive()){
-      try {
+    try {
+      if(caseAxisApi.isLive()){
         await caseAxisApi.createDocument(c.id,{kind:kind==='evidence'?'EVIDENCE_INDEX':'LEGAL_MEMO',title,content:lines.join('\n\n'),snapshot_id:`snap_${c.id}_${c.snapshot}`})
         toast('已保存服务端文书草稿')
-      } catch(error) { toast(error instanceof Error?error.message:'文书草稿保存失败'); return }
-    }
-    const objectUrl=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n\n')],{type:'text/plain;charset=utf-8'}))
-    const link=document.createElement('a')
-    link.href=objectUrl
-    link.download=c.serial+'-'+title+'-内部演示草稿.txt'
-    link.click()
-    setTimeout(()=>URL.revokeObjectURL(objectUrl),2000)
+      }
+      const objectUrl=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\n\n')],{type:'text/plain;charset=utf-8'}))
+      const link=document.createElement('a')
+      link.href=objectUrl
+      link.download=c.serial+'-'+title+'-内部演示草稿.txt'
+      link.click()
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),2000)
+    } catch(error) { toast(error instanceof Error?error.message:'文书草稿保存失败','error') }
+    finally { setSaving(false) }
   }
-  return <Dialog title="文书草稿" subtitle={c.title+' · S'+c.snapshot} footer={<><button className="btn" type="button" onClick={back}>关闭</button><button type="button" className="btn primary" disabled={!items.length} onClick={download}><ArrowDownToLine size={15}/>保存内部草稿</button></>}>
+  return <Dialog title="文书草稿" subtitle={c.title+' · S'+c.snapshot} footer={<><button className="btn" type="button" onClick={back} disabled={saving}>关闭</button><button type="button" className={'btn primary'+(saving?' loading':'')} disabled={!items.length||saving} aria-busy={saving} onClick={()=>void download()}>{saving?<LoaderCircle size={15} className="spin"/>:<ArrowDownToLine size={15}/>} {saving?'保存中…':'保存内部草稿'}</button></>}>
     <div className="flow">
       <Segmented options={{evidence:'证据目录',missing:'补证清单'}} value={kind} onChange={pick}/>
       <Notice tone="gold">仅供内部核对。{list.filter(f=>f.missing.length).length} 项待补，未接入原件校验、签署与发布服务。正式导出和对外提交未开放。</Notice>

@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, Bot, BriefcaseBusiness, Building2, Check, ChevronRight, CircleAlert, CircleCheckBig, ClipboardCheck, Clock3, FileCheck2, FileText, Filter, Folder, FolderOpen, History, KeyRound, Landmark, ListFilter, LockKeyhole, Plus, RotateCcw, ScrollText, SearchX, Server, ShieldCheck, Upload, UserRound, UsersRound } from 'lucide-react'
 import { activeTask, byDue, caseOf, causes, inCase, lifecycle, match, me, offset, people, readonly, reviewLabels, taskStates, toCase, whenText, type Evidence, type Practice, type Task, type Tone } from '../lib/model'
-import { Avatar, Badge, Block, CaseSelect, Dict, Empty, ErrorLine, Head, IconButton, Notice, Query, Segmented, Select, Switch, useDesk } from './ui'
+import { Avatar, Badge, Block, CaseSelect, Dict, Empty, ErrorLine, Head, IconButton, Notice, Query, Segmented, Select, Switch, useDesk, useSessionState } from './ui'
 import { AgentGrants } from './AgentGrants'
 import { caseAxisApi } from '../lib/api'
 
@@ -11,10 +11,10 @@ export function Status({c}:{c:Practice}){
 }
 export function Directory(){
   const {data,navigate,today,route,open}=useDesk()
-  const [q,query]=useState('')
-  const [cause,setCause]=useState('')
-  const [state,setState]=useState(route.filter==='open'?'open':'all')
-  const [sort,setSort]=useState('new')
+  const [q,query]=useSessionState('caseaxis.ui.directory.query','')
+  const [cause,setCause]=useSessionState('caseaxis.ui.directory.cause','')
+  const [state,setState]=useSessionState<'all'|'open'|'closed'|'ON_HOLD'>(`caseaxis.ui.directory.state.${route.filter==='open'?'open':'all'}`,route.filter==='open'?'open':'all')
+  const [sort,setSort]=useSessionState('caseaxis.ui.directory.sort','new')
   const matches=data.cases.filter(c=>match(q,c.title,c.serial,c.client,c.opponent,c.cause)&&(cause===''||c.cause===cause))
   const list=matches.filter(c=>state==='all'||(state==='open'&&!readonly(c))||(state==='closed'&&readonly(c))||c.state===state).sort((a,b)=>sort==='new'?b.updated.localeCompare(a.updated):a.title.localeCompare(b.title,'zh-CN'))
   return <div className="stack">
@@ -146,12 +146,12 @@ export function InboxPage({c,initial='evidence'}:{c?:Practice;initial?:string}){
 }
 
 export function TeamPage(){
-  const {data,open}=useDesk()
+  const {data,open,live}=useDesk()
   const [q,query]=useState('')
   const [team,pick]=useState('')
   const members=people.filter(p=>(!team||p.team===team)&&match(q,p.name,p.role,p.team))
   return <div className="stack">
-    <Head title="团队管理" sub="明川律师事务所 · 查看团队成员及已授权的案件分工。"><Badge tone="blue">主办律师视角</Badge></Head>
+    <Head title="团队管理" sub={`${data.currentUser?.team ?? (live?'当前组织':'明川律师事务所')} · 查看团队成员及已授权的案件分工。`}><Badge tone="blue">{data.currentUser?.role === 'ORG_ADMIN' ? '律所管理员' : '主办律师视角'}</Badge></Head>
     <Block>
       <div className="toolbar"><Query placeholder="搜索姓名、职务" value={q} onChange={query}/><Select label="部门" include="全部部门" value={team} onChange={e=>pick(e.target.value)} options={[...new Set(people.map(p=>p.team))]}/></div>
       <div className="records members-table">
@@ -172,24 +172,24 @@ const controls=[
   [Server,'生产可靠性','分别验证 SaaS 与私有化的备份恢复、升级回退、并发、运行质量、预算和稳定性。'],
 ] as const
 export function SettingsPage(){
-  const {data,update,open,navigate,route}=useDesk()
+  const {data,update,open,navigate,route,live}=useDesk()
   const mode=route.filter==='agent'?'agent':route.filter==='record'?'record':'security'
   return <div className="stack">
-    <Head title="系统设置" sub="查看律所安全要求及本地演示权限。"><button className="btn" onClick={()=>open({type:'reset'})}><RotateCcw size={15}/>还原演示数据</button></Head>
+    <Head title="系统设置" sub={live?'查看组织安全要求、授权状态与操作记录。':'查看律所安全要求及本地演示权限。'}><button className="btn" onClick={()=>open({type:'reset'})}><RotateCcw size={15}/>{live?'重新加载服务端数据':'还原演示数据'}</button></Head>
     <Segmented options={{security:'安全与权限',agent:'Agent 权限',record:'操作记录'}} value={mode} onChange={m=>navigate('settings/'+m)}/>
     {mode==='security'?<>
-      <Notice>当前为浏览器内的演示空间。以下为生产环境的控制要求，尚未接入服务端，也未经安全验收。</Notice>
+      <Notice tone={live?'blue':'gold'}>{live?'当前连接到服务端工作空间。以下内容展示当前账号可见的安全控制与审计入口。':'当前为浏览器内的演示空间。以下为生产环境的控制要求，尚未接入服务端，也未经安全验收。'}</Notice>
       <div className="cards-grid">{controls.map(([Icon,name,text],i)=><Block key={name} className="panel-body flow">
         <div className="row"><span className="tile blue"><Icon size={19}/></span><h3>{name}</h3></div>
         <p className="sub">{text}</p>
-        {i===3&&<button className="text-link fit" onClick={()=>navigate('settings/agent')}>查看本地授权范围<ChevronRight size={14}/></button>}
-        {i===4&&<button className="text-link fit" onClick={()=>navigate('settings/record')}>查看演示记录<ChevronRight size={14}/></button>}
+        {i===3&&<button className="text-link fit" onClick={()=>navigate('settings/agent')}>{live?'查看当前 Agent 授权':'查看本地授权范围'}<ChevronRight size={14}/></button>}
+        {i===4&&<button className="text-link fit" onClick={()=>navigate('settings/record')}>{live?'查看服务端操作记录':'查看演示记录'}<ChevronRight size={14}/></button>}
       </Block>)}</div>
     </>:mode==='agent'?<AgentGrants/>
     :<div className="stack">
       <AuditVerification/>
-      <Block title="本地业务操作记录">
-        <div className="panel-body"><Notice>这里只展示当前会话的案件活动，正式审计由服务端追加保存。上方校验会调用后端审计哈希链验证接口。</Notice></div>
+      <Block title={live?'服务端操作记录':'本地业务操作记录'}>
+        <div className="panel-body"><Notice>{live?'以下为当前账号可见的案件活动。审计记录由服务端追加保存，上方校验会调用审计哈希链验证接口。':'这里只展示当前会话的案件活动，正式审计由服务端追加保存。上方校验会调用后端审计哈希链验证接口。'}</Notice></div>
         {data.events.map(e=><button className="list-row" key={e.id} onClick={()=>navigate(toCase(e.caseId,'history'))}><Avatar name={e.who}/><span className="row-text"><strong>{e.who} · {e.what}</strong><span className="secondary">{caseOf(data,e.caseId)?.serial}</span></span><span className="due">{e.at.replace('T',' ')}</span><ChevronRight size={15}/></button>)}
       </Block>
     </div>}

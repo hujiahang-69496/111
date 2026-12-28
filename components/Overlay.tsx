@@ -69,7 +69,7 @@ function RiskDetail({id}:{id:string}) {
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/risks/${encodeURIComponent(id)}/acknowledge`,{method:'POST',ifMatch:r.version ?? 1,body:{acknowledged:true,note:'已完成律师复核'}})
           await reload();back();toast('已记录风险复核，未移除原始线索')
-        }catch(error){toast(error instanceof Error?error.message:'风险复核失败')}
+        }catch(error){toast(error instanceof Error?error.message:'风险复核失败','error')}
       })()
       return
     }
@@ -132,8 +132,8 @@ function SearchAll(){
 }
 
 function Help(){
-  const {navigate,back}=useDesk()
-  return <Dialog title="案轴 CaseAxis" subtitle="明川律师事务所 · 本地演示空间" footer={<><button type="button" className="btn" onClick={back}>返回</button><button type="button" className="btn primary" onClick={()=>navigate(toCase('c1'))}>打开借贷样案<ArrowRight size={15}/></button></>}>
+  const {navigate,back,live,data}=useDesk()
+  return <Dialog title="案轴 CaseAxis" subtitle={`${data.currentUser?.team ?? (live?'服务端工作空间':'明川律师事务所')} · ${live?'live 工作空间':'本地演示空间'}`} footer={<><button type="button" className="btn" onClick={back}>返回</button><button type="button" className="btn primary" onClick={()=>navigate(toCase('c1'))}>打开借贷样案<ArrowRight size={15}/></button></>}>
     <div className="flow">
       <Notice tone="gold">人物、公司与办案材料均为虚构。请只使用测试数据。当前页面不提供法律意见，也不会向任何人发送材料。</Notice>
       <h3>从一条发现开始</h3>
@@ -142,14 +142,14 @@ function Help(){
       <p>在证据材料库校正识别文本，原话和旧版本会保留。关联事实转为待重核，旧分析标为过期，策略需重新复核。</p>
       <h3>使用提示</h3>
       <p>按 Ctrl / ⌘ + K 搜索，按 Esc 返回上层。窄屏从左上角切换模块。关键审批留在桌面工作台。</p>
-      <p className="sub">本地操作保存在当前标签页的会话存储中。仅记录所选文件的名称、大小以及手动输入的示例内容。关闭或重置会话后可能丢失。</p>
+      <p className="sub">{live?'当前页面的案件与操作记录来自服务端。浏览器只保存登录令牌与界面状态，服务端会按账号权限记录变更。':'本地操作保存在当前标签页的会话存储中。仅记录所选文件的名称、大小以及手动输入的示例内容。关闭或重置会话后可能丢失。'}</p>
     </div>
   </Dialog>
 }
 function Reset(){
-  const {back,reset}=useDesk()
-  return <Dialog title="还原演示数据" footer={<><button className="btn" type="button" onClick={back}>取消</button><button className="btn danger" type="button" onClick={reset}>确认还原</button></>}>
-    <p>这会清除当前标签页中新建的演示案件、材料登记、任务、日程和审核记录，并恢复初始样案。本机原文件不受影响。</p>
+  const {back,reset,live}=useDesk()
+  return <Dialog title={live?'重新加载服务端数据':'还原演示数据'} footer={<><button className="btn" type="button" onClick={back}>取消</button><button className="btn danger" type="button" onClick={reset}>{live?'重新加载':'确认还原'}</button></>}>
+    <p>{live?'将重新从服务端读取当前账号可见的案件、材料、任务和审计摘要，不会删除服务端数据。':'这会清除当前标签页中新建的演示案件、材料登记、任务、日程和审核记录，并恢复初始样案。本机原文件不受影响。'}</p>
   </Dialog>
 }
 

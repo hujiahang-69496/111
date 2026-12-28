@@ -6,12 +6,14 @@ import { OutboxDispatcher } from '../src/outbox'
 import { claimNextJob, runJob, setJobScheduler } from '../src/job-runner'
 import type { OutboxEvent } from '../src/types'
 
-const url = process.env.CASEAXIS_TEST_DATABASE_URL ?? 'postgres://caseaxis:caseaxis@127.0.0.1:54329/caseaxis_test'
+const url = process.env.CASEAXIS_TEST_DATABASE_URL ?? 'postgres://caseaxis_runtime:caseaxis-runtime-secret@127.0.0.1:54329/caseaxis_test'
+const migrationUrl = process.env.CASEAXIS_MIGRATION_DATABASE_URL ?? 'postgres://postgres:caseaxis@127.0.0.1:54329/caseaxis_test'
 const auth = (token: string) => ({ authorization: `Bearer ${token}` })
+const openTestStore = () => PgStore.open({ connectionString: url, migrationConnectionString: migrationUrl })
 
 async function canConnect() {
   try {
-    const probe = await PgStore.open({ connectionString: url })
+    const probe = await openTestStore()
     await probe.close()
     return true
   } catch {
@@ -22,7 +24,7 @@ async function canConnect() {
 test('PostgreSQL persistence: transactional commit, audit/outbox atomicity and restart durability', async t => {
   if (!(await canConnect())) return t.skip('本地 PostgreSQL 不可用，跳过持久化验收')
 
-  const store = await PgStore.open({ connectionString: url })
+  const store = await openTestStore()
   const { app } = await buildApp({ store, jwtSecret: 'test-secret', corsOrigin: [] })
   await app.ready()
   t.after(async () => { await app.close(); await store.close() })
@@ -59,7 +61,7 @@ test('PostgreSQL persistence: transactional commit, audit/outbox atomicity and r
   // 模拟进程重启：重新从 PostgreSQL 加载
   await app.close()
   await store.close()
-  const reopened = await PgStore.open({ connectionString: url })
+  const reopened = await openTestStore()
   t.after(() => reopened.close())
   const persisted = reopened.cases.get(caseId)
   assert.ok(persisted, '重启后案件应仍存在')
@@ -71,7 +73,7 @@ test('Outbox dispatcher and worker execute jobs transactionally', async t => {
   if (!(await canConnect())) return t.skip('本地 PostgreSQL 不可用，跳过队列验收')
 
   setJobScheduler(() => {}) // 模拟独立 worker 进程接管执行
-  const store = await PgStore.open({ connectionString: url })
+  const store = await openTestStore()
   const { app } = await buildApp({ store, jwtSecret: 'test-secret', corsOrigin: [] })
   await app.ready()
   t.after(async () => { await app.close(); await store.close() })
@@ -117,7 +119,7 @@ test('Outbox dispatcher and worker execute jobs transactionally', async t => {
 test('PostgreSQL pool survives idle client ECONNRESET', async t => {
   if (!(await canConnect())) return t.skip('本地 PostgreSQL 不可用，跳过连接池验收')
 
-  const store = await PgStore.open({ connectionString: url })
+  const store = await openTestStore()
   t.after(() => store.close())
 
   // 从服务端终止池中空闲连接，复现空闲连接被重置时 pg-pool 广播的 'error' 事件

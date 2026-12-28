@@ -4,13 +4,13 @@ import {
   Activity, ArrowLeft, Bell, BookOpenCheck, BriefcaseBusiness, Building2, ChevronDown, ChevronRight,
   ChevronsUpDown, CircleCheck, CircleHelp, ClipboardList, Clock3, FileStack, Folder, FolderOpen,
   Gavel, History, Inbox, LayoutDashboard, ListChecks, Menu, MessagesSquare, PanelLeft, PanelLeftClose,
-  PanelLeftOpen, RotateCcw, Scale, Search, Settings, ShieldCheck, Sparkles, Users, UsersRound, X, type LucideIcon
+  PanelLeftOpen, RotateCcw, Scale, Search, Settings, ShieldCheck, Sparkles, Users, UsersRound, X, CircleAlert, CircleX, type LucideIcon
 } from 'lucide-react'
 import { caseOf, dayOf, me, myWork, parseHash, readonly, reviews, riskList, sections, stamp, tabs, toCase, type Modal, type Route, type Section, type Store, type Tab } from '../lib/model'
 import { makeStore } from '../lib/sample'
 import { ApiError, CaseAxisApi } from '../lib/api'
 import { fetchLiveStore } from '../lib/live-store'
-import { Avatar, Context, IconButton, useDesk, useSmall, type Desk } from './ui'
+import { Avatar, Context, IconButton, useDesk, useSmall, type Desk, type ToastTone } from './ui'
 import { Dashboard } from './Dashboard'
 import { Directory, InboxPage, TasksPage, SettingsPage, TeamPage } from './Lists'
 import { CaseRoom } from './CaseRoom'
@@ -36,16 +36,16 @@ export function Workspace() {
   const [password,setPassword]=useState('demo-password')
   const [route,setRoute]=useState<Route>({page:'home'})
   const [stack,push]=useState<Modal[]>([])
-  const [msg,setMsg]=useState('')
+  const [msg,setMsg]=useState<{text:string;tone:ToastTone}>()
   const [mini,collapse]=useState(false)
   const [menu,showMenu]=useState(false)
   const mobile=useSmall('(max-width: 900px)')
   const compact=useSmall('(max-width: 700px)')
   const close=useCallback(()=>{push([]);showMenu(false)},[])
   const open=useCallback((m:Modal)=>{showMenu(false);push(a=>[...a,m])},[])
-  const toast=useCallback((m:string)=>setMsg(m),[])
+  const toast=useCallback((text:string,tone:ToastTone='success')=>setMsg({text,tone}),[])
   const change=useCallback<Desk['update']>(fn=>{
-    if(liveMode){setMsg('live 模式以服务端为事实源，该写操作尚未接入');return}
+    if(liveMode){toast('live 模式以服务端为事实源，该写操作尚未接入','warn');return}
     setData(previous=>{
       const next=structuredClone(previous)
       fn(next)
@@ -54,7 +54,7 @@ export function Workspace() {
   },[])
   const current=route.caseId?caseOf(data,route.caseId):undefined
   const reset=()=>{
-    if(liveMode){fetchLiveStore(liveApi).then(setData).then(()=>toast('已从后端重新加载')).catch(()=>toast('刷新失败，请检查后端服务'));return}
+    if(liveMode){fetchLiveStore(liveApi).then(setData).then(()=>toast('已从后端重新加载')).catch(()=>toast('刷新失败，请检查后端服务','error'));return}
     setData(makeStore());navigate('home');toast('已还原虚构样案和默认设置')
   }
   const reload=useCallback(async()=>{
@@ -89,10 +89,10 @@ export function Workspace() {
     return ()=>{stopped=true;controller.abort()}
   },[ready,needLogin,reload])
   const edit:Desk['edit']=(c,fn,allowClosed=false)=>{
-    if(liveMode){toast('该编辑操作尚未接入后端 API');return false}
+    if(liveMode){toast('该编辑操作尚未接入后端 API','warn');return false}
     const currentCase=caseOf(data,c.id)
-    if(!currentCase||(!allowClosed&&readonly(currentCase))){toast('当前案件只读');return false}
-    if(c.snapshot!==currentCase.snapshot){toast('版本已更新，请刷新后再操作');return false}
+    if(!currentCase||(!allowClosed&&readonly(currentCase))){toast('当前案件只读','warn');return false}
+    if(c.snapshot!==currentCase.snapshot){toast('版本已更新，请刷新后再操作','warn');return false}
     change(s=>{
       const fresh=caseOf(s,c.id)
       if(fresh&&fresh.snapshot===c.snapshot&&(allowClosed||!readonly(fresh)))fn(s,fresh)
@@ -164,11 +164,11 @@ export function Workspace() {
       try{sessionStorage.setItem(key,JSON.stringify(data))}catch{setVolatile(true)}
     }
   },[ready,data,volatile])
-  useEffect(()=>{if(!msg)return;const timer=setTimeout(()=>setMsg(''),2900);return ()=>clearTimeout(timer)},[msg])
+  useEffect(()=>{if(!msg)return;const timer=setTimeout(()=>setMsg(undefined),2900);return ()=>clearTimeout(timer)},[msg])
   useEffect(()=>{document.body.classList.toggle('locked',!!stack.length||(mobile&&menu));return ()=>document.body.classList.remove('locked')},[stack.length,mobile,menu])
   useEffect(()=>{document.title=(route.tab?tabs[route.tab]:sections[route.page])+' · 案轴 CaseAxis'},[route])
   useEffect(()=>{showMenu(false)},[mobile])
-  const ctx:Desk={data,route,current,navigate,open,back:()=>push(s=>s.slice(0,-1)),replace:m=>push(s=>[...s.slice(0,-1),m]),dismiss:close,toast,update:change,edit,now,today:now.slice(0,10),reset,reload,compact}
+  const ctx:Desk={data,route,current,navigate,open,back:()=>push(s=>s.slice(0,-1)),replace:m=>push(s=>[...s.slice(0,-1),m]),dismiss:close,toast,update:change,edit,now,today:now.slice(0,10),reset,reload,compact,live:liveMode}
   const pages:Record<Section,ReactNode>={home:<Dashboard/>,cases:<Directory/>,tasks:<TasksPage/>,inbox:<InboxPage/>,team:<TeamPage/>,settings:<SettingsPage/>}
   const loginLive=async()=>{
     if(loginBusy)return
@@ -196,19 +196,19 @@ export function Workspace() {
   </div>
   return <Context.Provider value={ctx}>
     <div className={'app'+(mini?' mini':'')+(menu?' menu-open':'')} data-ready={ready}>
-      {liveMode&&<div role="status" className={'live-banner '+(streamState==='connected'?'connected':'reconnecting')}><span className="live-dot" aria-hidden="true"/>{streamState==='connected'?'live API 已连接':'live API 正在重连'} · 数据由服务端提供；案件、材料审核、挖掘任务和工作台事件已接入。</div>}
+      {liveMode&&<div role="status" className={'live-banner '+(streamState==='connected'?'connected':streamState==='connecting'?'connecting':'reconnecting')}><span className="live-dot" aria-hidden="true"/>{streamState==='connected'?'live API 已连接':streamState==='connecting'?'正在连接 live API':'连接中断，正在补发工作台事件'} · 数据由服务端提供；案件、材料审核、挖掘任务和工作台事件已接入。</div>}
       <a className="skip" href="#main" onClick={e=>{e.preventDefault();document.getElementById('main')?.focus()}}>跳到主要内容</a>
       {menu&&mobile&&<button className="scrim" aria-label="收起导航" onClick={()=>showMenu(false)}/>}
       <Sidebar close={()=>showMenu(false)} hidden={mobile&&!menu}/>
       <div className="main-wrap" inert={mobile&&menu}>
         <Topbar mini={mini} mobile={mobile} toggle={()=>mobile?showMenu(!menu):collapse(!mini)}/>
-        <main id="main" tabIndex={-1} key={[route.page,route.caseId,route.tab,route.filter].join('-')}>
+        <main id="main" tabIndex={-1}>
           {volatile&&<div role="status" className="session-note">当前浏览器不允许会话存储，本页刷新后会重置。</div>}
           {route.caseId?<CaseRoom/>:pages[route.page]}
         </main>
       </div>
       {stack.map((m,i)=><Overlay key={i+':'+m.type+('id' in m?m.id:'')} modal={m}/>)}
-      {msg&&<div className="toast" role="status" onClick={()=>setMsg('')}><CircleCheck size={18}/>{msg}</div>}
+      {msg&&<div className={'toast '+msg.tone} role={msg.tone==='error'?'alert':'status'} aria-live={msg.tone==='error'?'assertive':'polite'} onClick={()=>setMsg(undefined)}>{msg.tone==='success'?<CircleCheck size={18}/>:msg.tone==='warn'?<CircleAlert size={18}/>:<CircleX size={18}/>}<span>{msg.text}</span></div>}
     </div>
   </Context.Provider>
 }

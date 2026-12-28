@@ -8,7 +8,7 @@ import { colors } from './Dashboard'
 import { caseAxisApi } from '../lib/api'
 
 export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
-  const {data,edit,back,toast,today,compact,reload}=useDesk()
+  const {data,edit,back,toast,today,compact,reload,live}=useDesk()
   const [caseId,setCase]=useState(o.caseId||'')
   const [title,setTitle]=useState(o.title||'')
   const [description,explain]=useState(o.reason||'')
@@ -35,7 +35,7 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/tasks`,{method:'POST',body:{title:title.trim(),type,owner_id:ownerId,due_at:new Date(due).toISOString(),reason:description.trim(),deliverable_standard:standard.trim(),priority:urgent?'URGENT':'NORMAL',source_ids:o.source?[o.source]:[],issue_id:o.issue}})
           await reload();back();toast(draft?'已保存任务草稿':'任务已分配给'+owner)
-        }catch(error){toast(error instanceof Error?error.message:'任务创建失败')}
+        }catch(error){toast(error instanceof Error?error.message:'任务创建失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -49,7 +49,7 @@ export function NewTask({options:o}:{options:Extract<Modal,{type:'newTask'}>}) {
     back()
     toast(draft?'已保存草稿，待律师确认':'任务已分配给'+owner)
   }
-  return <Dialog title={draft?'新建任务草稿':'新建任务'} subtitle={c&&o.caseId?c.title:'任务将在本地演示空间保存'} onSubmit={save} footer={<FormButtons submit={draft?'保存草稿':'确认分配'} loading={saving}/>}>
+  return <Dialog title={draft?'新建任务草稿':'新建任务'} subtitle={c&&o.caseId?c.title:(live?'任务将保存到服务端工作空间':'任务将在本地演示空间保存')} onSubmit={save} footer={<FormButtons submit={draft?'保存草稿':'确认分配'} loading={saving}/>}>
     <div className="form-grid">
       {!o.caseId&&<Field label="关联案件" required wide><CaseSelect required writable value={caseId} onChange={v=>{setCase(v);pick(me)}}/></Field>}
       <Field label="任务名称" required wide><input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="如 核对收款账户与转账凭证"/></Field>
@@ -91,7 +91,7 @@ export function TaskDetail({id}:{id:string}){
         try{
           await caseAxisApi.request(`/v1/tasks/${encodeURIComponent(id)}/transitions`,{method:'POST',ifMatch:t.version,body:{to:target,note:remark.trim()}})
           await reload();setConfirm(false);error('');write('');if(['COMPLETED','CANCELLED','PENDING_REVIEW'].includes(target))back();toast('任务状态已更新为“'+taskStates[target]+'”')
-        }catch(error){toast(error instanceof Error?error.message:'任务状态更新失败')}
+        }catch(error){toast(error instanceof Error?error.message:'任务状态更新失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -116,7 +116,7 @@ export function TaskDetail({id}:{id:string}){
         try{
           await caseAxisApi.request(`/v1/tasks/${encodeURIComponent(id)}/assignment`,{method:'PATCH',ifMatch:t.version,body:{owner_id:ownerId}})
           await reload();setTransfer(false);write('');error('');toast('负责人和期限已更新')
-        }catch(error){toast(error instanceof Error?error.message:'任务分配更新失败')}
+        }catch(error){toast(error instanceof Error?error.message:'任务分配更新失败','error')}
         finally{setSaving(false)}
       })()
       return

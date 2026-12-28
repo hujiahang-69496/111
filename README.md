@@ -38,6 +38,17 @@ npm run server:test
 docker compose -f server/docker-compose.yml up -d
 ```
 
+Windows 未安装 Docker 时，可以安装 PostgreSQL 16，并使用项目约定的 `54329` 端口。数据库验收测试使用受 RLS 约束的运行时角色，迁移使用独立的管理员连接。
+
+```powershell
+$env:CASEAXIS_DATABASE_URL = 'postgres://caseaxis_runtime:caseaxis-runtime-secret@127.0.0.1:54329/caseaxis'
+$env:CASEAXIS_MIGRATION_DATABASE_URL = 'postgres://postgres:<管理员密码>@127.0.0.1:54329/caseaxis'
+$env:CASEAXIS_TEST_DATABASE_URL = 'postgres://caseaxis_runtime:caseaxis-runtime-secret@127.0.0.1:54329/caseaxis_test'
+npm run server:test
+```
+
+首次运行会按 `server/migrations` 的文件名顺序创建表、租户 RLS 策略和 `caseaxis_runtime` 角色。不要把超级用户连接配置为生产运行时连接。
+
 ## 当前边界
 
 案件、人员、金额、材料和活动包含虚构样例。前端默认仍是离线演示模式，设置 `NEXT_PUBLIC_CASEAXIS_API_MODE=live` 后使用 Bearer JWT 连接后端事实源。后端提供开发态 JWT、案件、当事人与目标、材料上传审核、事实、任务、风险、快照、异步 jobs、outbox、审计、SSE 工作台事件、Agent 授权、法律复核、策略审批、文书发布、部门、客户受限提交和 mock mining agent。

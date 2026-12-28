@@ -108,7 +108,7 @@ export function CaseForm() {
           await reload()
           navigate(toCase(created.case_id))
           toast(load?'案件已创建。示例材料需通过上传流程进入服务端':'案件已创建')
-        }catch(error){toast(error instanceof Error?error.message:'案件创建失败')}
+        }catch(error){toast(error instanceof Error?error.message:'案件创建失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -155,7 +155,7 @@ export function Position({c}:{c:Practice}){
           if(!client||!opponent){toast('请先在案件中登记我方和对方当事人');return}
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/position-confirmations`,{method:'POST',body:{client_party_id:client.party_id,opponent_party_id:opponent.party_id,role:v.role,authorization_scope:v.authorization,goal:v.goal,goal_type:v.goalType,issue_titles:v.topics.split('\n').map(item=>item.trim()).filter(Boolean)}})
           await reload();back();toast('已保存代理信息并创建新快照')
-        }catch(error){toast(error instanceof Error?error.message:'代理信息保存失败')}
+        }catch(error){toast(error instanceof Error?error.message:'代理信息保存失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -186,7 +186,7 @@ export function EditDetails({c,memoOnly}:{c:Practice;memoOnly:boolean}){
           const body=memoOnly?{memo}:{title:base.title.trim(),cause:base.cause,procedure_stage:base.stage}
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}`,{method:'PATCH',ifMatch:c.version ?? c.snapshot,body})
           await reload();back();toast('已保存')
-        }catch(error){toast(error instanceof Error?error.message:'案件信息保存失败')}
+        }catch(error){toast(error instanceof Error?error.message:'案件信息保存失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -217,7 +217,7 @@ export function Lifecycle({c}:{c:Practice}){
         try{
           await caseAxisApi.request(`/v1/cases/${encodeURIComponent(c.id)}/lifecycle`,{method:'POST',ifMatch:c.version ?? c.snapshot,body:{state:target,reason:note.trim()}})
           await reload();back();toast('案件状态已更新')
-        }catch(error){toast(error instanceof Error?error.message:'案件状态更新失败')}
+        }catch(error){toast(error instanceof Error?error.message:'案件状态更新失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -261,7 +261,7 @@ export function ReviewDecision({c,legal}:{c:Practice;legal:boolean}){
         try {
           await caseAxisApi.createLegalReview(c.id,{rule_package_id:source.trim(),source_policy:source.trim(),reasoning:note.trim(),note:`适用时点 ${date}`,snapshot_id:`snap_${c.id}_${c.snapshot}`})
           await reload(); back(); toast('已登记服务端法律复核')
-        } catch(e){toast(e instanceof Error?e.message:'法律复核提交失败')}
+        } catch(e){toast(e instanceof Error?e.message:'法律复核提交失败','error')}
         finally{setSaving(false)}
       })()
       return
@@ -298,7 +298,7 @@ export function ApprovePlan({c,plan,version}:{c:Practice;plan:string;version:num
           const requested=await caseAxisApi.requestStrategyApproval(c.id,{plan_key:plan,note:note.trim(),snapshot_id:`snap_${c.id}_${version}`})
           await caseAxisApi.approveStrategy(c.id,requested.approval_id,note.trim())
           await reload(); back(); toast('已完成服务端策略审批')
-        } catch(e){toast(e instanceof Error?e.message:'策略审批提交失败')}
+        } catch(e){toast(e instanceof Error?e.message:'策略审批提交失败','error')}
         finally{setSaving(false)}
       })()
       return
